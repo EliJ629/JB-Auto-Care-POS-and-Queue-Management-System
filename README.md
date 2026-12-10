@@ -1,36 +1,22 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+JB Auto Care: Car Wash POS and Queue Management System
 
-## Getting Started
+A web-based point-of-sale and queue system built for JB Auto Care Services, a car wash and auto care shop. It replaces the paper logbook at the counter and runs on a tablet, laptop or phone.
 
-First, run the development server:
+The manager on duty signs in to open a shift, then records each vehicle with its plate number, model, owner, contact number, services and assigned washer. Returning customers are filled in automatically from their plate number. Every job moves through Queue, On-going and Done with one-tap buttons, and payment is taken in cash or through a GCash-payable QR code that confirms itself when the customer pays.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+Features
+- Job board with Queue, On-going and Done panels and wait-time estimates
+- Pricing built from the shop's actual price list, by vehicle type and size tier, with custom services and price overrides
+- Cash and GCash (QR Ph through PayMongo) payments, with automatic confirmation by webhook
+- Sales dashboard with Cash and GCash totals, cars per hour and top services
+- Washer history showing each washer's vehicles and packages handled
+- Shift handover and end-of-day closing report with expected cash in the drawer
+- Customer records with visit history
+- Admin controls for prices, packages, staff, accounts, voids and refunds, with an audit log
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Roles
+- Manager: runs the counter, takes jobs and payments, sets washers on duty
+- Admin: everything the manager can do, plus prices, staff, accounts and refunds
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Tech stack
+Next.js (App Router), TypeScript, Tailwind CSS, shadcn/ui, Supabase (PostgreSQL, Auth, Realtime, Row Level Security), PayMongo API, Recharts, deployed on Vercel.
