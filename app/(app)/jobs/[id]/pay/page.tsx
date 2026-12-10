@@ -1,0 +1,60 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { PaymentPanel } from "./payment-panel";
+import { Card, Notice, PageHeader } from "@/components/ui";
+import { getCurrentUser } from "@/lib/auth";
+import { asJobs, JOB_SELECT } from "@/lib/jobs";
+import { peso } from "@/lib/format";
+import { isTestMode } from "@/lib/paymongo";
+import { createClient } from "@/lib/supabase/server";
+import { uuidSchema } from "@/lib/validation";
+
+export const metadata: Metadata = { title: "Payment" };
+
+export default async function PayPage({ params }: PageProps<"/jobs/[id]/pay">) {
+  await getCurrentUser();
+  const { id } = await params;
+  if (!uuidSchema.safeParse(id).success) notFound();
+
+  const supabase = await createClient();
+  const { data } = await supabase.from("jobs").select(JOB_SELECT).eq("id", id).maybeSingle();
+  const job = data ? asJobs([data])[0] : null;
+  if (!job) notFound();
+
+  return (
+    <div className="mx-auto flex max-w-4xl flex-col gap-5">
+      <PageHeader
+        title="Payment"
+        subtitle={`${job.vehicle?.plate_number} · ${job.customer?.full_name} · washer ${job.staff?.full_name}`}
+        actions={
+          <Link href="/home" className="text-sm font-semibold text-gray-700 hover:underline">
+            Back to job board
+          </Link>
+        }
+      />
+      {job.status !== "ongoing" ? (
+        <Notice tone={job.status === "done" ? "success" : "warning"}>
+          {job.status === "done" ? "This job is already paid." : "This job is not on-going, so it can't be paid."}
+        </Notice>
+      ) : (
+        <div className="flex flex-wrap items-start gap-5">
+          <Card className="flex min-w-0 flex-[1_1_300px] flex-col gap-2 p-5">
+            <h2 className="font-bold">Order</h2>
+            {job.items.map((item, i) => (
+              <div key={i} className="flex justify-between text-[15px]">
+                <span>{item.description}</span>
+                <span>{peso(item.charged_price)}</span>
+              </div>
+            ))}
+            <div className="mt-2 flex justify-between border-t border-gray-200 pt-3 text-xl font-extrabold">
+              <span>Total</span>
+              <span>{peso(job.total)}</span>
+            </div>
+          </Card>
+          <PaymentPanel jobId={job.id} total={job.total} testMode={isTestMode()} />
+        </div>
+      )}
+    </div>
+  );
+}
