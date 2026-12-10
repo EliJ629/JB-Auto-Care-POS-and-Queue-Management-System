@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Card, PageHeader, Tabs } from "@/components/ui";
+import { RangePicker } from "@/components/range-picker";
+import { Card, PageHeader } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
 import { asJobs, JOB_SELECT } from "@/lib/jobs";
-import { dateLabel, parsePeriod, periodRange, peso, timeLabel } from "@/lib/format";
+import { dateLabel, peso, timeLabel } from "@/lib/format";
+import { resolveRange } from "@/lib/range";
 import { createClient } from "@/lib/supabase/server";
 import { uuidSchema } from "@/lib/validation";
 
@@ -14,8 +16,8 @@ export default async function WasherDetailPage({ params, searchParams }: PagePro
   await getCurrentUser();
   const { id } = await params;
   if (!uuidSchema.safeParse(id).success) notFound();
-  const period = parsePeriod((await searchParams).period);
-  const { from, to, label } = periodRange(period);
+  const range = resolveRange(await searchParams);
+  const { from, to, label } = range;
 
   const supabase = await createClient();
   const { data: washer } = await supabase.from("staff").select("id, full_name, commission_rate").eq("id", id).maybeSingle();
@@ -23,15 +25,17 @@ export default async function WasherDetailPage({ params, searchParams }: PagePro
 
   const { data } = await supabase
     .from("jobs")
-    .select(JOB_SELECT)
-    .eq("staff_id", id)
+    .select(`${JOB_SELECT}, crew:job_staff!inner(staff_id)`)
+    .eq("crew.staff_id", id)
     .eq("status", "done")
     .gte("done_at", from)
     .lt("done_at", to)
     .order("done_at", { ascending: false });
   const jobs = asJobs(data);
 
-  const value = jobs.reduce((s, j) => s + j.total, 0);
+  // A shared car's value is split equally between its washers.
+  const share = (j: (typeof jobs)[number]) => j.total / Math.max(1, j.washers.length);
+  const value = Math.round(jobs.reduce((s, j) => s + share(j), 0) * 100) / 100;
   const minutes = jobs
     .filter((j) => j.started_at && j.done_at)
     .map((j) => (new Date(j.done_at!).getTime() - new Date(j.started_at!).getTime()) / 60000);
@@ -42,26 +46,15 @@ export default async function WasherDetailPage({ params, searchParams }: PagePro
 
   return (
     <div className="flex flex-col gap-5">
-      <Link href={`/histories?tab=washers&period=${period}`} className="self-start text-sm font-semibold text-gray-700 hover:underline">
+      <Link href={`/histories?tab=washers&${range.query}`} className="self-start text-sm font-semibold text-gray-700 hover:underline">
         ‹ Histories / Washers
       </Link>
-      <PageHeader
-        title={washer.full_name}
-        subtitle={`Washer · ${label}`}
-        actions={
-          <Tabs
-            items={(["today", "week", "month"] as const).map((p) => ({
-              href: `/histories/washers/${id}?period=${p}`,
-              label: p === "today" ? "Today" : p === "week" ? "Week" : "Month",
-              active: p === period,
-            }))}
-          />
-        }
-      />
+      <PageHeader title={washer.full_name} subtitle={`Washer · ${label}`} />
+      <RangePicker basePath={`/histories/washers/${id}`} range={range} error={range.error} />
 
       <div className="grid grid-cols-[repeat(auto-fit,minmax(170px,1fr))] gap-3.5">
         <Kpi label="Vehicles handled" value={String(jobs.length)} />
-        <Kpi label="Job value" value={peso(value)} />
+        <Kpi label="Value share" value={peso(value)} />
         <Kpi label="Average time" value={avg === null ? "-" : `${avg} min`} />
         <Kpi
           label="Commission"
@@ -107,7 +100,10 @@ export default async function WasherDetailPage({ params, searchParams }: PagePro
                   <td className={`px-3 py-3 font-bold ${j.payment_method === "gcash" ? "text-blue-700" : "text-green-700"}`}>
                     {j.payment_method === "gcash" ? "GCash" : "Cash"}
                   </td>
-                  <td className="px-5 py-3 text-right font-bold">{peso(j.total)}</td>
+                  <td className="px-5 py-3 text-right font-bold">
+                    {peso(j.total)}
+                    {j.washers.length > 1 ? <span className="block text-xs font-normal text-gray-600">shared by {j.washers.length}</span> : null}
+                  </td>
                 </tr>
               ))
             )}

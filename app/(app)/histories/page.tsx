@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { VoidButton } from "./void-button";
+import { RangePicker } from "@/components/range-picker";
 import { Badge, Card, PageHeader, Tabs } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
-import { asJobs, JOB_SELECT } from "@/lib/jobs";
-import { dateLabel, parsePeriod, periodRange, peso, timeLabel, type Period } from "@/lib/format";
+import { asJobs, JOB_SELECT, washerNames } from "@/lib/jobs";
+import { dateLabel, peso, timeLabel } from "@/lib/format";
+import { resolveRange } from "@/lib/range";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Histories" };
@@ -15,39 +17,29 @@ export default async function HistoriesPage({ searchParams }: PageProps<"/histor
   const user = await getCurrentUser();
   const sp = await searchParams;
   const tab: Tab = sp.tab === "jobs" || sp.tab === "shifts" ? sp.tab : "washers";
-  const period = parsePeriod(sp.period);
-  const { from, to } = periodRange(period);
-  const link = (t: Tab, p: Period) => `/histories?tab=${t}&period=${p}`;
+  const range = resolveRange(sp);
+  const { from, to } = range;
+  const link = (t: Tab) => `/histories?tab=${t}&${range.query}`;
 
   return (
     <div className="flex flex-col gap-5">
       <PageHeader
         title="Histories"
+        subtitle={range.label}
         actions={
           <Tabs
             items={[
-              { href: link("jobs", period), label: "Jobs", active: tab === "jobs" },
-              { href: link("washers", period), label: "Washers", active: tab === "washers" },
-              { href: link("shifts", period), label: "Shifts", active: tab === "shifts" },
+              { href: link("jobs"), label: "Jobs", active: tab === "jobs" },
+              { href: link("washers"), label: "Washers", active: tab === "washers" },
+              { href: link("shifts"), label: "Shifts", active: tab === "shifts" },
             ]}
           />
         }
       />
-      <div className="flex flex-wrap gap-2">
-        {(["today", "week", "month"] as const).map((p) => (
-          <Link
-            key={p}
-            href={link(tab, p)}
-            aria-current={p === period ? "page" : undefined}
-            className={`rounded-full px-4 py-2 text-sm font-semibold ${p === period ? "bg-ink text-white" : "bg-white shadow-[0_0_0_1px_#e5e7eb]"}`}
-          >
-            {p === "today" ? "Today" : p === "week" ? "Last 7 days" : "This month"}
-          </Link>
-        ))}
-      </div>
+      <RangePicker basePath="/histories" keep={{ tab }} range={range} error={range.error} />
 
       {tab === "jobs" ? <JobsTab from={from} to={to} isAdmin={user.role === "admin"} /> : null}
-      {tab === "washers" ? <WashersTab from={from} to={to} period={period} /> : null}
+      {tab === "washers" ? <WashersTab from={from} to={to} rangeQuery={range.query} /> : null}
       {tab === "shifts" ? <ShiftsTab from={from} to={to} /> : null}
     </div>
   );
@@ -95,13 +87,13 @@ async function JobsTab({ from, to, isAdmin }: { from: string; to: string; isAdmi
                 </td>
                 <td className="px-3 py-3 font-bold">{j.vehicle?.plate_number}</td>
                 <td className="px-3 py-3">{j.items.map((i) => i.description).join(", ")}</td>
-                <td className="px-3 py-3">{j.staff?.full_name}</td>
+                <td className="px-3 py-3">{washerNames(j)}</td>
                 <td className="px-3 py-3">
                   <Badge tone={tone[j.status]}>{j.status === "done" ? (j.payment_method === "gcash" ? "Paid, GCash" : "Paid, cash") : j.status}</Badge>
                   {j.void_reason || j.cancel_reason ? <div className="mt-1 text-xs text-gray-600">{j.void_reason ?? j.cancel_reason}</div> : null}
                 </td>
                 <td className="px-3 py-3 text-right font-bold">{peso(j.total)}</td>
-                {isAdmin ? <td className="px-5 py-3 text-right">{j.status === "done" ? <VoidButton jobId={j.id} /> : null}</td> : null}
+                {isAdmin ? <td className="px-5 py-3 text-right">{j.status === "done" ? <VoidButton jobId={j.id} total={j.total} summary={`Job #${j.job_no} · ${j.vehicle?.plate_number ?? ""} · ${dateLabel(j.created_at)}`} /> : null}</td> : null}
               </tr>
             ))
           )}
@@ -111,16 +103,28 @@ async function JobsTab({ from, to, isAdmin }: { from: string; to: string; isAdmi
   );
 }
 
-async function WashersTab({ from, to, period }: { from: string; to: string; period: Period }) {
+async function WashersTab({ from, to, rangeQuery }: { from: string; to: string; rangeQuery: string }) {
   const supabase = await createClient();
   const [{ data: staff }, { data: jobs }] = await Promise.all([
     supabase.from("staff").select("id, full_name, commission_rate").order("full_name"),
-    supabase.from("jobs").select("staff_id, total").eq("status", "done").gte("done_at", from).lt("done_at", to),
+    supabase
+      .from("jobs")
+      .select("staff_id, total, crew:job_staff(staff_id)")
+      .eq("status", "done")
+      .gte("done_at", from)
+      .lt("done_at", to),
   ]);
+  // When several washers share a car, each one counts the vehicle and gets an
+  // equal share of its value (used for commission).
+  const shares = (jobs ?? []).map((j) => {
+    const crew = (j.crew as { staff_id: string }[] | null)?.map((c) => c.staff_id) ?? [];
+    const ids = crew.length ? crew : [j.staff_id];
+    return { ids, share: Number(j.total) / ids.length };
+  });
   const rows = (staff ?? [])
     .map((s) => {
-      const mine = (jobs ?? []).filter((j) => j.staff_id === s.id);
-      const value = mine.reduce((sum, j) => sum + Number(j.total), 0);
+      const mine = shares.filter((j) => j.ids.includes(s.id));
+      const value = Math.round(mine.reduce((sum, j) => sum + j.share, 0) * 100) / 100;
       return { ...s, vehicles: mine.length, value };
     })
     .filter((r) => r.vehicles > 0)
@@ -131,14 +135,14 @@ async function WashersTab({ from, to, period }: { from: string; to: string; peri
     <Card className="overflow-x-auto">
       <div className="px-5 pb-2 pt-4">
         <h2 className="font-bold">Work per washer</h2>
-        <p className="text-sm text-gray-600">Click a washer to see every vehicle and package they handled.</p>
+        <p className="text-sm text-gray-600">Click a washer to see every vehicle and package they handled. A shared car counts for each washer, and its value is split equally.</p>
       </div>
       <table className="w-full min-w-[520px] text-[15px]">
         <thead>
           <tr className="border-b border-gray-200 text-left text-xs text-gray-600">
             <th scope="col" className="px-5 py-3 font-semibold">Washer</th>
             <th scope="col" className="px-3 py-3 text-right font-semibold">Vehicles</th>
-            <th scope="col" className="px-3 py-3 text-right font-semibold">Job value</th>
+            <th scope="col" className="px-3 py-3 text-right font-semibold">Value share</th>
             {showCommission ? <th scope="col" className="px-5 py-3 text-right font-semibold">Commission</th> : null}
           </tr>
         </thead>
@@ -151,7 +155,7 @@ async function WashersTab({ from, to, period }: { from: string; to: string; peri
             rows.map((r) => (
               <tr key={r.id} className="border-b border-gray-100 last:border-0">
                 <th scope="row" className="px-5 py-3.5 text-left font-bold">
-                  <Link href={`/histories/washers/${r.id}?period=${period}`} className="hover:text-brand hover:underline">
+                  <Link href={`/histories/washers/${r.id}?${rangeQuery}`} className="hover:text-brand hover:underline">
                     {r.full_name} ›
                   </Link>
                 </th>

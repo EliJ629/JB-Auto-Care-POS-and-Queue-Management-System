@@ -1,5 +1,7 @@
 -- JB Auto Care: database schema, security rules and seed prices.
 -- Run once in Supabase: SQL Editor > New query > paste > Run.
+-- This file already includes every later update. If you ran an older copy,
+-- run the files in supabase/migrations instead.
 
 create extension if not exists pgcrypto;
 
@@ -17,7 +19,8 @@ create table public.staff (
   id uuid primary key default gen_random_uuid(),
   full_name text not null check (char_length(full_name) between 2 and 80),
   phone text check (phone is null or phone ~ '^09[0-9]{9}$'),
-  commission_rate numeric(5,2) check (commission_rate is null or commission_rate between 0 and 100),
+  commission_rate numeric(5,2) constraint staff_commission_rate_check
+    check (commission_rate is null or (commission_rate >= 1 and commission_rate <= 100 and commission_rate = round(commission_rate))),
   is_active boolean not null default true,
   created_at timestamptz not null default now()
 );
@@ -95,7 +98,8 @@ create table public.jobs (
   size_tier text check (size_tier in ('small', 'medium', 'large', 'xl', 'van')),
   staff_id uuid not null references public.staff (id),
   status text not null check (status in ('queued', 'ongoing', 'done', 'cancelled', 'void')),
-  total numeric(10,2) not null check (total >= 0),
+  total numeric(10,2) not null constraint jobs_total_check check (total >= 0 and total <= 100000),
+  adjustment numeric(10,2) not null default 0 constraint jobs_adjustment_check check (adjustment between -100000 and 100000),
   payment_method text check (payment_method in ('cash', 'gcash')),
   created_by uuid not null references public.profiles (id),
   shift_id uuid references public.shifts (id),
@@ -109,6 +113,14 @@ create table public.jobs (
 );
 create index jobs_status_idx on public.jobs (status);
 create index jobs_done_at_idx on public.jobs (done_at);
+
+-- Every washer who worked on a job (one or more).
+create table public.job_staff (
+  job_id uuid not null references public.jobs (id) on delete cascade,
+  staff_id uuid not null references public.staff (id),
+  primary key (job_id, staff_id)
+);
+create index job_staff_staff_idx on public.job_staff (staff_id);
 
 create table public.job_items (
   id uuid primary key default gen_random_uuid(),
@@ -273,6 +285,7 @@ alter table public.vehicles enable row level security;
 alter table public.shifts enable row level security;
 alter table public.jobs enable row level security;
 alter table public.job_items enable row level security;
+alter table public.job_staff enable row level security;
 alter table public.payments enable row level security;
 alter table public.audit_log enable row level security;
 
@@ -288,6 +301,7 @@ create policy "read vehicles" on public.vehicles for select using (public.is_act
 create policy "read shifts" on public.shifts for select using (public.is_active_user());
 create policy "read jobs" on public.jobs for select using (public.is_active_user());
 create policy "read job items" on public.job_items for select using (public.is_active_user());
+create policy "read job staff" on public.job_staff for select using (public.is_active_user());
 create policy "read payments" on public.payments for select using (public.is_active_user());
 create policy "read audit" on public.audit_log for select using (public.is_admin());
 
@@ -302,6 +316,7 @@ create policy "close own shift" on public.shifts for update using (manager_id = 
 create policy "insert jobs" on public.jobs for insert with check (public.is_active_user() and created_by = auth.uid());
 create policy "update jobs" on public.jobs for update using (public.is_active_user());
 create policy "insert job items" on public.job_items for insert with check (public.is_active_user());
+create policy "insert job staff" on public.job_staff for insert with check (public.is_active_user());
 create policy "insert payments" on public.payments for insert with check (public.is_active_user());
 create policy "update payments" on public.payments for update using (public.is_active_user());
 

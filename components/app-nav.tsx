@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { LogoFull } from "@/components/logo";
+import { LogoutButton } from "@/components/logout-button";
 
 const ICONS: Record<string, React.ReactNode> = {
   Home: <path d="M3 11l9-8 9 8M5 10v10h14V10" />,
@@ -56,13 +58,9 @@ export function AppNav({ fullName, role, shiftStart }: { fullName: string; role:
 
   return (
     <>
-      <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col gap-7 bg-ink px-3.5 py-6 text-white md:flex">
+      <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col gap-7 overflow-y-auto bg-ink px-3.5 py-6 text-white md:flex">
         <div className="px-2.5">
-          <div className="flex items-baseline gap-1.5">
-            <span className="text-3xl font-extrabold italic text-[#f23b4f]">JB</span>
-            <span className="font-extrabold">AUTO CARE</span>
-          </div>
-          <div className="text-[10px] font-semibold tracking-[0.3em] text-gray-300">SERVICES</div>
+          <LogoFull dark />
         </div>
         <nav aria-label="Main" className="flex flex-col gap-1">
           {LINKS.map((link) => {
@@ -82,16 +80,19 @@ export function AppNav({ fullName, role, shiftStart }: { fullName: string; role:
             );
           })}
         </nav>
-        <div className="mt-auto rounded-xl bg-[#262626] px-3.5 py-3 text-sm text-gray-300">
-          {role === "admin" ? "Admin on duty" : "On duty"}
-          <div className="mt-0.5 font-bold text-white">{fullName}</div>
-          <div>{shiftStart}</div>
+        <div className="mt-auto flex flex-col gap-2">
+          <div className="rounded-xl bg-[#262626] px-3.5 py-3 text-sm text-gray-300">
+            {role === "admin" ? "Admin on duty" : "On duty"}
+            <div className="mt-0.5 font-bold text-white">{fullName}</div>
+            <div>{shiftStart}</div>
+          </div>
+          <LogoutButton variant="sidebar" />
         </div>
       </aside>
 
       <nav
         aria-label="Main"
-        className="fixed inset-x-0 bottom-0 z-30 flex h-16 border-t border-gray-200 bg-white md:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 flex h-[calc(4rem+env(safe-area-inset-bottom))] border-t border-gray-200 bg-white pb-[env(safe-area-inset-bottom)] md:hidden"
       >
         {LINKS.map((link) => {
           const active = isActive(pathname, link.href);
@@ -100,7 +101,7 @@ export function AppNav({ fullName, role, shiftStart }: { fullName: string; role:
               key={link.href}
               href={link.href}
               aria-current={active ? "page" : undefined}
-              className={`flex flex-1 flex-col items-center justify-center gap-1 text-[11px] font-semibold ${
+              className={`flex min-w-0 flex-1 flex-col items-center justify-center gap-1 text-[11px] font-semibold ${
                 active ? "text-brand" : "text-gray-500"
               }`}
             >
@@ -109,6 +110,7 @@ export function AppNav({ fullName, role, shiftStart }: { fullName: string; role:
             </Link>
           );
         })}
+        <LogoutButton variant="tab" />
       </nav>
     </>
   );

@@ -1,12 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
 import { manilaToday } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
-import { closeShiftSchema, fieldErrors, newPasswordSchema, type ActionResult } from "@/lib/validation";
+import { emailCodeSchema, fieldErrors, newPasswordSchema, type ActionResult } from "@/lib/validation";
 
 // Saves which washers are working today.
 export async function saveDuty(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
@@ -34,15 +33,23 @@ export async function saveDuty(_prev: ActionResult, formData: FormData): Promise
   return { ok: true, message: `${chosen.length} washer${chosen.length === 1 ? "" : "s"} on duty today.` };
 }
 
-// Changing a password asks for the current one first, so someone using an
-// unlocked counter tablet can't take over the account.
-export async function changePassword(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
+// Changing a password takes two steps:
+// 1. the current password is checked and a one-time code is emailed;
+// 2. the code from the email is entered, then the new password is saved.
+// Someone at an unlocked counter tablet can't change it without both.
+
+function maskEmail(email: string): string {
+  const [name, domain] = email.split("@");
+  return `${name.slice(0, 2)}${"*".repeat(Math.max(1, name.length - 2))}@${domain}`;
+}
+
+export async function requestPasswordCode(input: {
+  currentPassword: string;
+  newPassword: string;
+  confirmPassword: string;
+}): Promise<ActionResult> {
   const user = await getCurrentUser();
-  const parsed = newPasswordSchema.safeParse({
-    currentPassword: formData.get("currentPassword"),
-    newPassword: formData.get("newPassword"),
-    confirmPassword: formData.get("confirmPassword"),
-  });
+  const parsed = newPasswordSchema.safeParse(input);
   if (!parsed.success) return { ok: false, errors: fieldErrors(parsed.error) };
 
   const supabase = await createClient();
@@ -52,26 +59,43 @@ export async function changePassword(_prev: ActionResult, formData: FormData): P
   });
   if (checkError) return { ok: false, errors: { currentPassword: "Current password is incorrect" } };
 
+  const { error } = await supabase.auth.signInWithOtp({
+    email: user.email,
+    options: { shouldCreateUser: false },
+  });
+  if (error) {
+    console.error("Password code email failed:", error.code, error.message);
+    if (error.status === 429) {
+      return { ok: false, message: "A code was sent a moment ago. Wait a minute, then try again." };
+    }
+    return { ok: false, message: "Couldn't send the code email. Check the email settings in Supabase." };
+  }
+  return { ok: true, message: `We sent a code to ${maskEmail(user.email)}. It expires in 1 hour.` };
+}
+
+export async function confirmPasswordChange(input: {
+  currentPassword: string;
+  newPassword: string;
+  confirmPassword: string;
+  code: string;
+}): Promise<ActionResult> {
+  const user = await getCurrentUser();
+  const parsed = newPasswordSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, errors: fieldErrors(parsed.error) };
+  const code = emailCodeSchema.safeParse(input.code);
+  if (!code.success) return { ok: false, errors: { code: code.error.issues[0].message } };
+
+  const supabase = await createClient();
+  const { data, error: codeError } = await supabase.auth.verifyOtp({
+    email: user.email,
+    token: code.data,
+    type: "email",
+  });
+  if (codeError || data.user?.id !== user.id) {
+    return { ok: false, errors: { code: "The code is wrong or has expired. Send a new one." } };
+  }
+
   const { error } = await supabase.auth.updateUser({ password: parsed.data.newPassword });
   if (error) return { ok: false, message: "Couldn't change the password. Try a different one." };
   return { ok: true, message: "Password changed." };
-}
-
-// Ends the shift with the counted drawer cash, then signs out.
-export async function closeShift(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
-  const user = await getCurrentUser();
-  const parsed = closeShiftSchema.safeParse({ cashCounted: formData.get("cashCounted") });
-  if (!parsed.success) return { ok: false, errors: fieldErrors(parsed.error) };
-
-  const supabase = await createClient();
-  if (user.shiftId) {
-    const { error } = await supabase
-      .from("shifts")
-      .update({ ended_at: new Date().toISOString(), cash_counted: parsed.data.cashCounted })
-      .eq("id", user.shiftId)
-      .is("ended_at", null);
-    if (error) return { ok: false, message: "Couldn't close the shift. Try again." };
-  }
-  await supabase.auth.signOut();
-  redirect("/login?error=closed");
 }

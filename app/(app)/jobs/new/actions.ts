@@ -89,12 +89,17 @@ export async function createJob(input: unknown): Promise<ActionResult> {
   for (const custom of job.customLines) {
     items.push({ service_id: null, description: custom.description, list_price: custom.price, charged_price: custom.price, is_custom: true });
   }
-  const total = Math.round(items.reduce((sum, i) => sum + i.charged_price, 0) * 100) / 100;
+  const servicesSum = Math.round(items.reduce((sum, i) => sum + i.charged_price, 0) * 100) / 100;
+  // The counter can set a different total (for example a rounded or agreed
+  // price). The difference is saved as an adjustment so reports stay exact.
+  const total = job.totalAmount;
+  const adjustment = Math.round((total - servicesSum) * 100) / 100;
 
-  // The washer must be active and on duty today.
+  // Every washer picked must be active and on duty today.
   const onDuty = await washersOnDuty(supabase, manilaToday());
-  if (!onDuty.some((w) => w.id === job.staffId)) {
-    return { ok: false, errors: { staffId: "This washer isn't on duty today." } };
+  const offDuty = job.staffIds.filter((id) => !onDuty.some((w) => w.id === id));
+  if (offDuty.length > 0) {
+    return { ok: false, errors: { staffIds: "One of the washers isn't on duty today. Reload and pick again." } };
   }
 
   // Returning customer: reuse the vehicle and update details. New plate: create both.
@@ -153,9 +158,10 @@ export async function createJob(input: unknown): Promise<ActionResult> {
       vehicle_id: vehicleId,
       vehicle_type_id: type.id,
       size_tier: tier,
-      staff_id: job.staffId,
+      staff_id: job.staffIds[0],
       status: job.action === "start" ? "ongoing" : "queued",
       total,
+      adjustment,
       created_by: user.id,
       shift_id: user.shiftId,
       queued_at: now,
@@ -165,12 +171,13 @@ export async function createJob(input: unknown): Promise<ActionResult> {
     .single();
   if (jobError || !created) return { ok: false, message: "Couldn't save the job. Try again." };
 
-  const { error: itemsError } = await supabase
-    .from("job_items")
-    .insert(items.map((i) => ({ ...i, job_id: created.id })));
-  if (itemsError) {
-    await supabase.from("jobs").update({ status: "cancelled", cancel_reason: "Saving services failed" }).eq("id", created.id);
-    return { ok: false, message: "Couldn't save the services. Try again." };
+  const [{ error: itemsError }, { error: staffError }] = await Promise.all([
+    supabase.from("job_items").insert(items.map((i) => ({ ...i, job_id: created.id }))),
+    supabase.from("job_staff").insert(job.staffIds.map((staff_id) => ({ job_id: created.id, staff_id }))),
+  ]);
+  if (itemsError || staffError) {
+    await supabase.from("jobs").update({ status: "cancelled", cancel_reason: "Saving the job details failed" }).eq("id", created.id);
+    return { ok: false, message: "Couldn't save the job details. Try again." };
   }
 
   revalidatePath("/home");

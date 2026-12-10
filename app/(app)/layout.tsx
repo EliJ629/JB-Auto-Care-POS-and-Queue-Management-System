@@ -11,7 +11,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   return (
     <div className="flex min-h-screen">
       <AppNav fullName={user.fullName} role={user.role} shiftStart={shiftStart} />
-      <main className="min-w-0 flex-1 px-4 pb-24 pt-5 md:px-8 md:pb-8 md:pt-7">{children}</main>
+      <main className="min-w-0 flex-1 px-3 pb-[calc(5rem+env(safe-area-inset-bottom))] pt-3 sm:px-4 md:px-8 md:pb-8 md:pt-7">{children}</main>
     </div>
   );
 }

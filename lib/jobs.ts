@@ -17,23 +17,39 @@ export interface JobRow {
   vehicle: { plate_number: string; model: string | null } | null;
   customer: { full_name: string; contact_number: string | null } | null;
   staff: { full_name: string } | null;
+  washers: { staff: { id: string; full_name: string } | null }[];
+  adjustment: number;
   vehicle_type: { name: string } | null;
   items: { description: string; charged_price: number }[];
 }
 
 // One select for every list of jobs, so the screens share the same shape.
 export const JOB_SELECT = `
-  id, job_no, status, total, payment_method, queued_at, started_at, done_at, created_at, staff_id,
+  id, job_no, status, total, adjustment, payment_method, queued_at, started_at, done_at, created_at, staff_id,
   void_reason, cancel_reason,
   vehicle:vehicles(plate_number, model),
   customer:customers(full_name, contact_number),
   staff:staff(full_name),
+  washers:job_staff(staff:staff(id, full_name)),
   vehicle_type:vehicle_types(name),
   items:job_items(description, charged_price)
 `;
 
 export function asJobs(data: unknown): JobRow[] {
-  return ((data as JobRow[] | null) ?? []).map((j) => ({ ...j, total: Number(j.total) }));
+  return ((data as JobRow[] | null) ?? []).map((j) => ({
+    ...j,
+    total: Number(j.total),
+    adjustment: Number(j.adjustment ?? 0),
+    washers: j.washers ?? [],
+  }));
+}
+
+// Names of everyone who worked on a job, for example "Mark, Jun".
+// Jobs saved before the multi-washer update fall back to the single washer.
+export function washerNames(job: JobRow, firstNamesOnly = false): string {
+  const names = job.washers.map((w) => w.staff?.full_name).filter((n): n is string => Boolean(n));
+  const list = names.length ? names : job.staff?.full_name ? [job.staff.full_name] : [];
+  return list.map((n) => (firstNamesOnly ? n.split(" ")[0] : n)).join(", ");
 }
 
 export async function washersOnDuty(supabase: SupabaseClient, today: string) {
