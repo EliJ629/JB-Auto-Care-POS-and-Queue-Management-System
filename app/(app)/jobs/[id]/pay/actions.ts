@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/auth";
-import { createQrPayment, isPaymongoConfigured, isTestMode } from "@/lib/paymongo";
+import { createQrPayment, isPaymongoConfigured, isSimulationAllowed } from "@/lib/paymongo";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { cashPaymentSchema, fieldErrors, uuidSchema, type ActionResult } from "@/lib/validation";
 
@@ -64,16 +65,19 @@ export async function isJobPaid(jobId: string): Promise<boolean> {
   return data?.status === "done";
 }
 
-// Test mode only: marks the GCash payment as paid without real money,
-// for demos. Refused whenever a live PayMongo key is set.
+// Test mode only: marks the GCash payment as paid without real money, for
+// demos. Allowed only with a PayMongo test key (sk_test_), or with no key when
+// ALLOW_GCASH_SIMULATION=true. Never with a live key.
 export async function simulateGcashPayment(jobId: string): Promise<ActionResult> {
   await getCurrentUser();
-  if (!isTestMode()) return { ok: false, message: "Simulation is turned off with live keys." };
+  if (!isSimulationAllowed()) return { ok: false, message: "The test payment button is turned off." };
   const id = uuidSchema.safeParse(jobId);
   if (!id.success) return { ok: false, message: "Unknown job." };
 
-  const supabase = await createClient();
-  const { data: pending } = await supabase
+  // The database only accepts GCash confirmations from the server itself
+  // (like PayMongo's webhook), so this uses the server-only key.
+  const admin = createAdminClient();
+  const { data: pending } = await admin
     .from("payments")
     .select("paymongo_intent_id")
     .eq("job_id", id.data)
@@ -82,7 +86,7 @@ export async function simulateGcashPayment(jobId: string): Promise<ActionResult>
     .limit(1)
     .maybeSingle();
 
-  const { error } = await supabase.rpc("complete_job_payment", {
+  const { error } = await admin.rpc("complete_job_payment", {
     p_job_id: id.data,
     p_method: "gcash",
     p_intent_id: pending?.paymongo_intent_id ?? null,

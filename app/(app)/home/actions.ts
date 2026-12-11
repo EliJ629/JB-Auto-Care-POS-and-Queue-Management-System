@@ -29,14 +29,10 @@ export async function startJob(jobId: string): Promise<ActionResult> {
     return { ok: false, message: `${busyNames.join(", ")} ${busyNames.length > 1 ? "are" : "is"} still busy on another car. Finish that car first.` };
   }
 
-  const { data, error } = await supabase
-    .from("jobs")
-    .update({ status: "ongoing", started_at: new Date().toISOString() })
-    .eq("id", id.data)
-    .eq("status", "queued")
-    .select("id");
-
-  if (error || !data?.length) return { ok: false, message: "This job was already started or closed." };
+  // The database function checks the job is still queued and its washers are
+  // free, so two tablets can't start the same car twice.
+  const { error } = await supabase.rpc("start_job", { p_job_id: id.data });
+  if (error) return { ok: false, message: error.message };
   revalidatePath("/home");
   return { ok: true };
 }
@@ -50,14 +46,8 @@ export async function cancelJob(jobId: string, reason: string): Promise<ActionRe
   if (!why.success) return { ok: false, message: why.error.issues[0].message };
 
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("jobs")
-    .update({ status: "cancelled", cancel_reason: why.data })
-    .eq("id", id.data)
-    .in("status", ["queued", "ongoing"])
-    .select("id");
-
-  if (error || !data?.length) return { ok: false, message: "Only unpaid jobs can be cancelled." };
+  const { error } = await supabase.rpc("cancel_job", { p_job_id: id.data, p_reason: why.data });
+  if (error) return { ok: false, message: error.message };
   revalidatePath("/home");
   return { ok: true };
 }
