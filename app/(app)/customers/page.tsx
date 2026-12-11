@@ -65,7 +65,7 @@ export default async function CustomersPage({ searchParams }: PageProps<"/custom
         <label htmlFor="q" className="sr-only">
           Search by plate, name or phone
         </label>
-        <input id="q" name="q" defaultValue={search} placeholder="Search plate, name or phone" maxLength={40} className={inputClass} />
+        <input id="q" name="q" type="search" defaultValue={search} placeholder="Search plate, name or phone" maxLength={40} autoComplete="off" className={inputClass} />
         <button type="submit" className="h-11 rounded-xl bg-ink px-5 text-sm font-bold text-white">
           Search
         </button>

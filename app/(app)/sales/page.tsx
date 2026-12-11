@@ -14,14 +14,14 @@ export default async function SalesPage({ searchParams }: PageProps<"/sales">) {
   const { from, to, label } = periodRange(period);
 
   const supabase = await createClient();
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("jobs")
     .select(JOB_SELECT)
     .eq("status", "done")
     .gte("done_at", from)
     .lt("done_at", to)
     .order("done_at", { ascending: false });
-  const jobs = asJobs(data);
+  const jobs = asJobs(data, error);
 
   const total = jobs.reduce((s, j) => s + j.total, 0);
   const cash = jobs.filter((j) => j.payment_method === "cash");

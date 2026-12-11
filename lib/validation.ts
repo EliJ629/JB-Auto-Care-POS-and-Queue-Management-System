@@ -10,17 +10,25 @@ export const personName = z
   .trim()
   .min(2, "Enter at least 2 characters")
   .max(80, "Use 80 characters or fewer")
-  .regex(/^[\p{L} .,'-]+$/u, "Use letters, spaces, periods, commas, apostrophes or hyphens only");
+  .regex(/^[\p{L} .,'-]+$/u, "Use letters, spaces, periods, commas, apostrophes or hyphens only")
+  .refine((v) => (v.match(/\p{L}/gu) ?? []).length >= 2, "Enter a real name")
+  .transform((v) => v.replace(/\s{2,}/g, " "));
 
-// Philippine mobile number, written as 09XXXXXXXXX. Spaces and dashes are removed.
+// Philippine mobile number, written as 09XXXXXXXXX. Spaces and dashes are
+// removed, and +63 is turned into 0.
+const normalizePhone = (v: string) => {
+  const d = v.replace(/[\s-]/g, "");
+  return d.startsWith("+63") ? `0${d.slice(3)}` : d;
+};
+
 export const phMobile = z
   .string()
-  .transform((v) => v.replace(/[\s-]/g, ""))
+  .transform(normalizePhone)
   .pipe(z.string().regex(/^09\d{9}$/, "Use an 11-digit mobile number starting with 09"));
 
 export const optionalPhMobile = z
   .string()
-  .transform((v) => v.replace(/[\s-]/g, ""))
+  .transform(normalizePhone)
   .pipe(z.union([z.literal(""), z.string().regex(/^09\d{9}$/, "Use an 11-digit mobile number starting with 09")]))
   .transform((v) => (v === "" ? null : v));
 
@@ -29,30 +37,50 @@ export const plateNumber = z
   .string()
   .trim()
   .transform((v) => v.toUpperCase().replace(/\s+/g, " "))
-  .pipe(z.string().regex(/^[A-Z0-9][A-Z0-9 -]{1,9}$/, "Use 2 to 10 letters and numbers, like ABC 1234"));
+  .pipe(
+    z
+      .string()
+      .regex(/^[A-Z0-9]+([ -][A-Z0-9]+)?$/, "Use letters and numbers, like ABC 1234")
+      .min(3, "A plate has at least 3 characters")
+      .max(10, "A plate has at most 10 characters")
+      .refine((v) => /\d/.test(v), "A plate number includes at least one digit"),
+  );
 
-const money = z.coerce
-  .number({ message: "Enter an amount" })
-  .finite()
-  .min(0, "Amount can't be negative")
-  .max(100000, "Amount is too large")
+// Vehicle model, custom service names: letters, digits, basic punctuation.
+const safeText = (min: number, max: number, what: string) =>
+  z
+    .string()
+    .trim()
+    .max(max, `Use ${max} characters or fewer`)
+    .refine((v) => v.length === 0 || v.length >= min, `${what} needs at least ${min} characters`)
+    .refine((v) => /^[\p{L}\d .,'()&\/:-]*$/u.test(v), "Use letters, numbers and basic punctuation only");
+
+export const money = z
+  .union([z.string(), z.number()])
+  .transform((v) => (typeof v === "number" ? String(v) : v.trim()))
+  .refine((v) => v !== "", "Enter an amount")
+  .refine((v) => /^\d+(\.\d{1,2})?$/.test(v), "Use numbers only, with up to 2 decimals")
+  .transform(Number)
+  .refine((v) => v <= 100000, "Amount can't be more than 100,000")
   .transform((v) => Math.round(v * 100) / 100);
 
 export const sizeTier = z.enum(["small", "medium", "large", "xl", "van"]);
 
+export const emailSchema = z.string().trim().toLowerCase().max(254, "Email is too long").email("Enter a valid email address");
+
 export const loginSchema = z.object({
-  email: z.string().trim().toLowerCase().email("Enter a valid email address"),
+  email: emailSchema,
   password: z.string().min(8, "Password has at least 8 characters").max(72),
   openingFloat: money,
 });
 
 export const jobLineSchema = z.object({
   serviceId: z.number().int().positive(),
-  price: money,
+  price: money.refine((v) => v > 0, "Each service needs a price above zero"),
 });
 
 export const customLineSchema = z.object({
-  description: trimmed(80).min(2, "Describe the custom service"),
+  description: safeText(2, 80, "The custom service").refine((v) => v.length > 0, "Describe the custom service"),
   price: money.refine((v) => v > 0, "Enter a price above zero"),
 });
 
@@ -63,7 +91,7 @@ export const newJobSchema = z
     contactNumber: optionalPhMobile,
     vehicleTypeId: z.number().int().positive("Choose a vehicle type"),
     sizeTier: sizeTier.nullable(),
-    model: trimmed(60).transform((v) => (v === "" ? null : v)),
+    model: safeText(2, 60, "The model").transform((v) => (v === "" ? null : v)),
     staffIds: z
       .array(z.string().uuid())
       .min(1, "Choose at least one washer")
@@ -82,7 +110,9 @@ export type NewJobInput = z.input<typeof newJobSchema>;
 
 export const uuidSchema = z.string().uuid();
 
-export const reasonSchema = trimmed(200).min(3, "Give a short reason (at least 3 characters)");
+export const reasonSchema = trimmed(200)
+  .min(3, "Give a short reason (at least 3 characters)")
+  .refine((v) => (v.match(/\p{L}/gu) ?? []).length >= 3, "Write the reason in words");
 
 export const cashPaymentSchema = z.object({
   jobId: uuidSchema,
@@ -148,14 +178,14 @@ export const staffSchema = z.object({
 
 export const accountSchema = z.object({
   fullName: personName,
-  email: z.string().trim().toLowerCase().email("Enter a valid email address"),
+  email: emailSchema,
   role: z.enum(["manager", "admin"]),
   password: strongPassword,
 });
 
 export const priceSchema = z.object({
   priceId: z.coerce.number().int().positive(),
-  price: money,
+  price: money.refine((v) => v > 0, "A price must be above zero"),
 });
 
 // Turns zod errors into { field: "first message" } for showing under inputs.

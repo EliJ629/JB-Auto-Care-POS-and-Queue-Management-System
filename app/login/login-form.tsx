@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import { login } from "./actions";
+import { EmailInput, MoneyInput } from "@/components/inputs";
 import { PasswordInput } from "@/components/password-input";
 import { Field, Notice, inputClass } from "@/components/ui";
 import { SubmitButton } from "@/components/submit-button";
@@ -26,10 +27,9 @@ export function LoginForm({ notice }: { notice?: string }) {
       {state.message ? <Notice tone="error">{state.message}</Notice> : null}
 
       <Field label="Email" htmlFor="email" error={errors.email}>
-        <input
+        <EmailInput
           id="email"
           name="email"
-          type="email"
           autoComplete="username"
           required
           aria-invalid={Boolean(errors.email)}
@@ -53,14 +53,9 @@ export function LoginForm({ notice }: { notice?: string }) {
         error={errors.openingFloat}
         hint="Only used when you start a new shift"
       >
-        <input
+        <MoneyInput
           id="openingFloat"
           name="openingFloat"
-          type="number"
-          inputMode="decimal"
-          min={0}
-          max={100000}
-          step="0.01"
           defaultValue="0"
           className={inputClass}
         />

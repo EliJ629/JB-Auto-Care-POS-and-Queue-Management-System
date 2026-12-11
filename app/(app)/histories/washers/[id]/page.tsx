@@ -23,7 +23,7 @@ export default async function WasherDetailPage({ params, searchParams }: PagePro
   const { data: washer } = await supabase.from("staff").select("id, full_name, commission_rate").eq("id", id).maybeSingle();
   if (!washer) notFound();
 
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("jobs")
     .select(`${JOB_SELECT}, crew:job_staff!inner(staff_id)`)
     .eq("crew.staff_id", id)
@@ -31,7 +31,7 @@ export default async function WasherDetailPage({ params, searchParams }: PagePro
     .gte("done_at", from)
     .lt("done_at", to)
     .order("done_at", { ascending: false });
-  const jobs = asJobs(data);
+  const jobs = asJobs(data, error);
 
   // A shared car's value is split equally between its washers.
   const share = (j: (typeof jobs)[number]) => j.total / Math.max(1, j.washers.length);

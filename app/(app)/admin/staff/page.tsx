@@ -4,6 +4,7 @@ import { updateStaff } from "../actions";
 import { AddStaffForm } from "../forms";
 import { CommissionInput } from "../commission-input";
 import { ConfirmForm } from "@/components/confirm-form";
+import { NameInput, PhoneInput } from "@/components/inputs";
 import { Card, Notice, PageHeader } from "@/components/ui";
 import { SubmitButton } from "@/components/submit-button";
 import { createClient } from "@/lib/supabase/server";
@@ -38,11 +39,11 @@ export default async function StaffPage({ searchParams }: PageProps<"/admin/staf
               <input type="hidden" name="id" value={s.id} />
               <label className="flex flex-col gap-1 text-xs font-semibold text-gray-700">
                 Name
-                <input name="fullName" data-label="Name" defaultValue={s.full_name} maxLength={80} required className="h-10 rounded-lg border border-gray-300 px-2 text-sm font-semibold text-gray-900" />
+                <NameInput name="fullName" data-label="Name" defaultValue={s.full_name} required className="h-10 rounded-lg border border-gray-300 px-2 text-sm font-semibold text-gray-900" />
               </label>
               <label className="flex flex-col gap-1 text-xs font-semibold text-gray-700">
                 Mobile
-                <input name="phone" data-label="Mobile" defaultValue={s.phone ?? ""} inputMode="tel" maxLength={13} className="h-10 rounded-lg border border-gray-300 px-2 text-sm text-gray-900" />
+                <PhoneInput name="phone" data-label="Mobile" defaultValue={s.phone ?? ""} className="h-10 rounded-lg border border-gray-300 px-2 text-sm text-gray-900" />
               </label>
               <label className="flex flex-col gap-1 text-xs font-semibold text-gray-700">
                 Commission %

@@ -7,7 +7,17 @@ import { Modal } from "@/components/modal";
 import { buttonClass, inputClass } from "@/components/ui";
 
 // The only buttons on a card are the next allowed step, plus Cancel.
-export function JobActions({ jobId, status, plate }: { jobId: string; status: "queued" | "ongoing"; plate: string }) {
+export function JobActions({
+  jobId,
+  status,
+  plate,
+  startBlockedBy = null,
+}: {
+  jobId: string;
+  status: "queued" | "ongoing";
+  plate: string;
+  startBlockedBy?: string | null;
+}) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
@@ -38,7 +48,13 @@ export function JobActions({ jobId, status, plate }: { jobId: string; status: "q
     <div className="flex flex-col gap-2">
       <div className="flex gap-2">
         {status === "queued" ? (
-          <button type="button" onClick={onStart} disabled={pending} className={`${buttonClass("blue")} flex-1`}>
+          <button
+            type="button"
+            onClick={onStart}
+            disabled={pending || Boolean(startBlockedBy)}
+            title={startBlockedBy ?? undefined}
+            className={`${buttonClass("blue")} flex-1 disabled:cursor-not-allowed disabled:opacity-40`}
+          >
             {pending ? "Starting..." : "Start"}
           </button>
         ) : (
@@ -50,6 +66,7 @@ export function JobActions({ jobId, status, plate }: { jobId: string; status: "q
           Cancel
         </button>
       </div>
+      {status === "queued" && startBlockedBy ? <p className="text-xs font-semibold text-amber-800">{startBlockedBy}. Start this car when they finish.</p> : null}
       <Modal open={cancelOpen} onClose={() => (pending ? undefined : setCancelOpen(false))} title={`Cancel ${plate}?`}>
         <div className="flex flex-col gap-1.5">
           <label htmlFor={`cancel-${jobId}`} className="text-sm font-semibold text-gray-700">

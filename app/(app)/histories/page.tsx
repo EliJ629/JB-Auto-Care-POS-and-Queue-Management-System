@@ -47,7 +47,7 @@ export default async function HistoriesPage({ searchParams }: PageProps<"/histor
 
 async function JobsTab({ from, to, isAdmin }: { from: string; to: string; isAdmin: boolean }) {
   const supabase = await createClient();
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("jobs")
     .select(JOB_SELECT)
     .in("status", ["done", "cancelled", "void"])
@@ -55,7 +55,7 @@ async function JobsTab({ from, to, isAdmin }: { from: string; to: string; isAdmi
     .lt("created_at", to)
     .order("created_at", { ascending: false })
     .limit(300);
-  const jobs = asJobs(data);
+  const jobs = asJobs(data, error);
   const tone = { done: "green", cancelled: "gray", void: "red", queued: "amber", ongoing: "blue" } as const;
 
   return (

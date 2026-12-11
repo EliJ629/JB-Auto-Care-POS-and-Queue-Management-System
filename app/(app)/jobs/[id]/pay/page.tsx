@@ -18,7 +18,8 @@ export default async function PayPage({ params }: PageProps<"/jobs/[id]/pay">) {
   if (!uuidSchema.safeParse(id).success) notFound();
 
   const supabase = await createClient();
-  const { data } = await supabase.from("jobs").select(JOB_SELECT).eq("id", id).maybeSingle();
+  const { data, error } = await supabase.from("jobs").select(JOB_SELECT).eq("id", id).maybeSingle();
+  if (error) throw new Error(`Couldn't load the job: ${error.message}`);
   const job = data ? asJobs([data])[0] : null;
   if (!job) notFound();
 

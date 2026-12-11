@@ -4,12 +4,14 @@ import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/auth";
 import { loadCatalog } from "@/lib/catalog";
 import { manilaToday } from "@/lib/format";
-import { washersOnDuty } from "@/lib/jobs";
+import { busyWasherIds, washersOnDuty } from "@/lib/jobs";
 import { listPrice, type SizeTier } from "@/lib/pricing";
 import { createClient } from "@/lib/supabase/server";
 import { fieldErrors, newJobSchema, plateNumber, type ActionResult } from "@/lib/validation";
 
 export interface PlateMatch {
+  // Set when this car is already in the Queue or On-going.
+  openJob: { jobNo: number; status: "queued" | "ongoing" } | null;
   customerName: string;
   contactNumber: string | null;
   vehicleTypeId: number;
@@ -32,16 +34,26 @@ export async function lookupPlate(plate: string): Promise<PlateMatch | null> {
     .maybeSingle();
   if (!vehicle) return null;
 
-  const { data: visits, count } = await supabase
-    .from("jobs")
-    .select("done_at", { count: "exact" })
-    .eq("vehicle_id", vehicle.id)
-    .eq("status", "done")
-    .order("done_at", { ascending: false })
-    .limit(1);
+  const [{ data: visits, count }, { data: open }] = await Promise.all([
+    supabase
+      .from("jobs")
+      .select("done_at", { count: "exact" })
+      .eq("vehicle_id", vehicle.id)
+      .eq("status", "done")
+      .order("done_at", { ascending: false })
+      .limit(1),
+    supabase
+      .from("jobs")
+      .select("job_no, status")
+      .eq("vehicle_id", vehicle.id)
+      .in("status", ["queued", "ongoing"])
+      .limit(1)
+      .maybeSingle(),
+  ]);
 
   const customer = vehicle.customer as unknown as { full_name: string; contact_number: string | null } | null;
   return {
+    openJob: open ? { jobNo: open.job_no, status: open.status as "queued" | "ongoing" } : null,
     customerName: customer?.full_name ?? "",
     contactNumber: customer?.contact_number ?? null,
     vehicleTypeId: vehicle.vehicle_type_id,
@@ -96,10 +108,18 @@ export async function createJob(input: unknown): Promise<ActionResult> {
   const adjustment = Math.round((total - servicesSum) * 100) / 100;
 
   // Every washer picked must be active and on duty today.
-  const onDuty = await washersOnDuty(supabase, manilaToday());
+  const [onDuty, busy] = await Promise.all([washersOnDuty(supabase, manilaToday()), busyWasherIds(supabase)]);
   const offDuty = job.staffIds.filter((id) => !onDuty.some((w) => w.id === id));
   if (offDuty.length > 0) {
     return { ok: false, errors: { staffIds: "One of the washers isn't on duty today. Reload and pick again." } };
+  }
+  // A washer still working on another car can only take this one in the Queue.
+  const busyNames = onDuty.filter((w) => job.staffIds.includes(w.id) && busy.has(w.id)).map((w) => w.full_name);
+  if (job.action === "start" && busyNames.length > 0) {
+    return {
+      ok: false,
+      errors: { staffIds: `${busyNames.join(", ")} ${busyNames.length > 1 ? "are" : "is"} still busy on another car. Use Queue instead.` },
+    };
   }
 
   // Returning customer: reuse the vehicle and update details. New plate: create both.
@@ -108,6 +128,18 @@ export async function createJob(input: unknown): Promise<ActionResult> {
     .select("id, customer_id")
     .eq("plate_number", job.plate)
     .maybeSingle();
+
+  // A car can't be on the board twice. Checked before anything is changed.
+  if (existing) {
+    const { count: openCount } = await supabase
+      .from("jobs")
+      .select("id", { count: "exact", head: true })
+      .eq("vehicle_id", existing.id)
+      .in("status", ["queued", "ongoing"]);
+    if ((openCount ?? 0) > 0) {
+      return { ok: false, errors: { plate: "This car is already in the Queue or On-going. Finish or cancel that job first." } };
+    }
+  }
 
   let customerId: string;
   let vehicleId: string;
@@ -140,16 +172,6 @@ export async function createJob(input: unknown): Promise<ActionResult> {
     vehicleId = vehicle.id;
   }
 
-  // A car can't be on the board twice.
-  const { count: openCount } = await supabase
-    .from("jobs")
-    .select("id", { count: "exact", head: true })
-    .eq("vehicle_id", vehicleId)
-    .in("status", ["queued", "ongoing"]);
-  if ((openCount ?? 0) > 0) {
-    return { ok: false, errors: { plate: "This plate is already on the job board." } };
-  }
-
   const now = new Date().toISOString();
   const { data: created, error: jobError } = await supabase
     .from("jobs")
@@ -169,6 +191,11 @@ export async function createJob(input: unknown): Promise<ActionResult> {
     })
     .select("id")
     .single();
+  if (jobError?.code === "23505") {
+    // The database refuses a second open job for the same car, even if two
+    // tablets press the button at the same moment.
+    return { ok: false, errors: { plate: "This car is already in the Queue or On-going. Finish or cancel that job first." } };
+  }
   if (jobError || !created) return { ok: false, message: "Couldn't save the job. Try again." };
 
   const [{ error: itemsError }, { error: staffError }] = await Promise.all([
