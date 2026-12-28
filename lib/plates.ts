@@ -42,3 +42,13 @@ export function plateProblem(value: string, category: VehicleCategory): string |
   if (isCar(plate)) return "This looks like a car plate, but the vehicle type is a motorcycle. Check the plate or the vehicle type.";
   return `A motorcycle plate looks like ${PLATE_EXAMPLE.motorcycle}.`;
 }
+
+// Every way the same plate may have been saved by older versions of the app:
+// "ABC 1234", "ABC1234", "ABC-1234" (and mixes, for three-part plates).
+export function plateSpellings(value: string): string[] {
+  const groups = canonicalPlate(value).split(" ").filter(Boolean);
+  if (groups.length === 0) return [];
+  let out = [groups[0]];
+  for (const g of groups.slice(1)) out = out.flatMap((s) => [`${s} ${g}`, `${s}${g}`, `${s}-${g}`]);
+  return [...new Set(out)];
+}

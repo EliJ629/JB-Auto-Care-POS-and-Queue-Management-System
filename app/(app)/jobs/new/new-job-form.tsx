@@ -51,6 +51,8 @@ export function NewJobForm({ catalog, washers, busyIds }: { catalog: Catalog; wa
   const [plateTouched, setPlateTouched] = useState(false);
   const [phoneTouched, setPhoneTouched] = useState(false);
   const lookupSeq = useRef(0);
+  // What the plate lookup is doing, shown under the plate box.
+  const [lookup, setLookup] = useState<{ plate: string; state: "checking" | "found" | "new" | "error" } | null>(null);
   const tier: SizeTier | null = tierOverride || vehicleType?.size_tier || null;
   const offered = useMemo(() => servicesFor(catalog, vehicleTypeId, tier), [catalog, vehicleTypeId, tier]);
 
@@ -98,13 +100,16 @@ export function NewJobForm({ catalog, washers, busyIds }: { catalog: Catalog; wa
   // vehicle type and model by itself.
   async function runLookup(value: string) {
     const seq = ++lookupSeq.current;
+    setLookup({ plate: value, state: "checking" });
     let found: PlateMatch | null;
     try {
       found = await lookupPlate(value);
     } catch {
+      if (seq === lookupSeq.current) setLookup({ plate: value, state: "error" });
       return; // lookup is a convenience; the server checks the plate again on save
     }
     if (seq !== lookupSeq.current) return; // a newer plate was typed meanwhile
+    setLookup({ plate: value, state: found ? "found" : "new" });
     setMatch(found);
     if (found?.openJob) {
       setErrors((prev) => ({
@@ -260,6 +265,17 @@ export function NewJobForm({ catalog, washers, busyIds }: { catalog: Catalog; wa
             placeholder="ABC 1234"
           />
         </Field>
+        {lookup && lookup.plate === canonicalPlate(plate) && !match?.openJob ? (
+          <p aria-live="polite" className={`-mt-2 text-xs font-semibold ${lookup.state === "found" ? "text-green-700" : lookup.state === "error" ? "text-amber-700" : "text-gray-600"}`}>
+            {lookup.state === "checking"
+              ? "Checking this plate..."
+              : lookup.state === "found"
+                ? "Returning customer found. Their details are filled in."
+                : lookup.state === "new"
+                  ? "New plate. No records yet, so fill in the details."
+                  : "Couldn't check the plate right now. You can still fill in the details."}
+          </p>
+        ) : null}
         {match && !match.openJob ? (
           <Notice tone="success">
             Returning customer: <b>{match.customerName}</b>. {match.visits} visit{match.visits === 1 ? "" : "s"}

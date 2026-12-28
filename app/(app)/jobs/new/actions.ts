@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/auth";
 import { loadCatalog } from "@/lib/catalog";
-import { plateProblem, type VehicleCategory } from "@/lib/plates";
+import { plateProblem, plateSpellings, type VehicleCategory } from "@/lib/plates";
 import { manilaToday } from "@/lib/format";
 import { busyWasherIds, washersOnDuty } from "@/lib/jobs";
 import { listPrice, type SizeTier } from "@/lib/pricing";
@@ -22,17 +22,25 @@ export interface PlateMatch {
 }
 
 // Looks up a returning customer by plate number.
+// Finds a car by its plate however it was saved ("ABC 1234", "ABC1234",
+// "ABC-1234"). Saved plates are tidied to "ABC 1234" when a job is created.
+async function findVehicle<T>(supabase: Awaited<ReturnType<typeof createClient>>, plate: string, columns: string) {
+  const { data } = await supabase.from("vehicles").select(columns).in("plate_number", plateSpellings(plate)).limit(1);
+  return ((data as unknown as T[] | null) ?? [])[0] ?? null;
+}
+
 export async function lookupPlate(plate: string): Promise<PlateMatch | null> {
   await getCurrentUser();
   const parsed = plateNumber.safeParse(plate);
   if (!parsed.success) return null;
 
   const supabase = await createClient();
-  const { data: vehicle } = await supabase
-    .from("vehicles")
-    .select("id, model, vehicle_type_id, customer:customers(full_name, contact_number)")
-    .eq("plate_number", parsed.data)
-    .maybeSingle();
+  const vehicle = await findVehicle<{
+    id: string;
+    model: string | null;
+    vehicle_type_id: number;
+    customer: { full_name: string; contact_number: string | null } | null;
+  }>(supabase, parsed.data, "id, model, vehicle_type_id, customer:customers(full_name, contact_number)");
   if (!vehicle) return null;
 
   const [{ data: visits, count }, { data: open }] = await Promise.all([
@@ -127,11 +135,11 @@ export async function createJob(input: unknown): Promise<ActionResult> {
   }
 
   // Returning customer: reuse the vehicle and update details. New plate: create both.
-  const { data: existing } = await supabase
-    .from("vehicles")
-    .select("id, customer_id")
-    .eq("plate_number", job.plate)
-    .maybeSingle();
+  const existing = await findVehicle<{ id: string; customer_id: string; plate_number: string }>(
+    supabase,
+    job.plate,
+    "id, customer_id, plate_number",
+  );
 
   // A car can't be on the board twice. Checked before anything is changed.
   if (existing) {
@@ -156,7 +164,7 @@ export async function createJob(input: unknown): Promise<ActionResult> {
       .eq("id", customerId);
     await supabase
       .from("vehicles")
-      .update({ vehicle_type_id: type.id, model: job.model })
+      .update({ vehicle_type_id: type.id, model: job.model, plate_number: job.plate })
       .eq("id", vehicleId);
   } else {
     const { data: customer, error: customerError } = await supabase
