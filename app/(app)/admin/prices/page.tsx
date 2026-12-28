@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { updatePrice, updateVehicleTier } from "../actions";
 import { ConfirmForm } from "@/components/confirm-form";
+import { MoneyInput } from "@/components/inputs";
 import { Card, Notice, PageHeader } from "@/components/ui";
 import { SubmitButton } from "@/components/submit-button";
 import { loadCatalog } from "@/lib/catalog";
@@ -79,16 +80,11 @@ export default async function PricesPage({ searchParams }: PageProps<"/admin/pri
                   {p.appliesTo}
                   {service.price_mode === "minimum" ? <span className="block text-xs font-normal text-gray-600">minimum</span> : null}
                 </label>
-                <input
+                <MoneyInput
                   id={`price-${p.id}`}
                   name="price"
                   data-label={`${service.name}, ${p.appliesTo} (PHP)`}
-                  type="number"
-                  inputMode="decimal"
-                  min={0}
-                  max={100000}
-                  step="0.01"
-                  defaultValue={p.price}
+                  defaultValue={String(Number(p.price))}
                   required
                   className="h-9 w-24 rounded-lg border border-gray-300 px-2 text-right text-sm font-bold"
                 />

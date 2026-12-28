@@ -11,8 +11,8 @@ export function LoadingScreen({ fullScreen = false }: { fullScreen?: boolean }) 
       <LogoMark size={fullScreen ? 88 : 64} className="animate-pulse" />
       {fullScreen ? (
         <div className="text-center leading-none">
-          <div className="text-xl font-extrabold">AUTO CARE</div>
-          <div className="mt-1.5 text-[10px] font-semibold tracking-[0.35em] text-gray-300">SERVICES</div>
+          <div className="text-xl font-black italic">AUTO CARE</div>
+          <div className="mt-1.5 text-[11px] font-black tracking-[0.3em] text-[#e11d2e]">SERVICES</div>
         </div>
       ) : null}
       <div className="flex gap-1.5" aria-hidden="true">

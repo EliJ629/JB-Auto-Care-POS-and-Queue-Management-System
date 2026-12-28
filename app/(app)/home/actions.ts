@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/auth";
+import { busyWasherIds } from "@/lib/jobs";
 import { createClient } from "@/lib/supabase/server";
 import { reasonSchema, uuidSchema, type ActionResult } from "@/lib/validation";
 
@@ -13,6 +14,21 @@ export async function startJob(jobId: string): Promise<ActionResult> {
   if (!id.success) return { ok: false, message: "Unknown job." };
 
   const supabase = await createClient();
+
+  // The car's washers must be free (not working on another car).
+  const [{ data: job }, busy] = await Promise.all([
+    supabase.from("jobs").select("staff_id, crew:job_staff(staff:staff(id, full_name))").eq("id", id.data).maybeSingle(),
+    busyWasherIds(supabase),
+  ]);
+  if (!job) return { ok: false, message: "Unknown job." };
+  const crew = ((job.crew as unknown as { staff: { id: string; full_name: string } | null }[]) ?? [])
+    .map((c) => c.staff)
+    .filter((w): w is { id: string; full_name: string } => Boolean(w));
+  const busyNames = crew.filter((w) => busy.has(w.id)).map((w) => w.full_name);
+  if (busyNames.length > 0) {
+    return { ok: false, message: `${busyNames.join(", ")} ${busyNames.length > 1 ? "are" : "is"} still busy on another car. Finish that car first.` };
+  }
+
   const { data, error } = await supabase
     .from("jobs")
     .update({ status: "ongoing", started_at: new Date().toISOString() })

@@ -23,10 +23,10 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
       {/* Tablets and computers: the full brand panel. */}
       <section className="hidden flex-[1_1_380px] flex-col justify-between gap-10 bg-ink px-14 py-16 text-white md:flex">
         <div className="flex items-center gap-4">
-          <LogoMark size={72} />
+          <LogoMark size={84} />
           <div>
-            <div className="text-3xl font-extrabold">AUTO CARE</div>
-            <div className="mt-1 text-xs font-semibold tracking-[0.4em] text-gray-300">SERVICES</div>
+            <div className="text-3xl font-black italic">AUTO CARE</div>
+            <div className="mt-1 text-sm font-black tracking-[0.35em] text-[#e11d2e]">SERVICES</div>
           </div>
         </div>
         <p className="max-w-md text-3xl font-bold leading-tight">Every car, every peso, recorded at the counter.</p>

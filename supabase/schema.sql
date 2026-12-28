@@ -122,6 +122,9 @@ create table public.job_staff (
 );
 create index job_staff_staff_idx on public.job_staff (staff_id);
 
+-- A car can be on the board (Queue or On-going) only once.
+create unique index jobs_one_open_per_vehicle on public.jobs (vehicle_id) where status in ('queued', 'ongoing');
+
 create table public.job_items (
   id uuid primary key default gen_random_uuid(),
   job_id uuid not null references public.jobs (id) on delete cascade,

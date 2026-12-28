@@ -1,1 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#c8102e"/><path d="M46 8c-4 6-7 9.5-7 13a7 7 0 0 0 14 0c0-3.5-3-7-7-13z" fill="#fff" opacity="0.9"/><text x="7" y="50" font-family="Arial Black, Arial, sans-serif" font-weight="900" font-style="italic" font-size="30" fill="#fff">JB</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="14" fill="#111"/>
+  <circle cx="12" cy="9" r="2" fill="none" stroke="#7dd3fc" stroke-width="1"/>
+  <circle cx="51" cy="8" r="1.6" fill="none" stroke="#7dd3fc" stroke-width="1"/>
+  <circle cx="57" cy="14" r="1.1" fill="#fff"/>
+  <circle cx="7" cy="15" r="1.1" fill="#fff"/>
+  <path d="M5 21 Q30 4 58 17" fill="none" stroke="#14b8a6" stroke-width="2" stroke-linecap="round"/>
+  <path d="M6 31 L6 27.5 Q8 25 14 24 L22 17.5 Q30 15 38 17 L46 22.5 Q55 23.5 58 26.5 L58 31 Z" fill="#e5f6ff"/>
+  <path d="M24 18.8 Q30 17 36 18.4 L42 22.6 L23 22.6 Z" fill="#111"/>
+  <path d="M3 35 Q32 41 61 31" fill="none" stroke="#e11d2e" stroke-width="2.4" stroke-linecap="round"/>
+  <circle cx="17" cy="31" r="5.2" fill="#111" stroke="#e5f6ff" stroke-width="1.4"/>
+  <circle cx="17" cy="31" r="2.2" fill="#9ca3af"/>
+  <circle cx="48" cy="31" r="5.2" fill="#111" stroke="#e5f6ff" stroke-width="1.4"/>
+  <circle cx="48" cy="31" r="2.2" fill="#9ca3af"/>
+  <text x="32" y="59" text-anchor="middle" font-family="Arial Black, Arial, sans-serif" font-weight="900" font-style="italic" font-size="25" fill="#e11d2e" stroke="#fff" stroke-width="2.2" paint-order="stroke" letter-spacing="-1">JB</text>
+</svg>

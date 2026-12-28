@@ -6,6 +6,7 @@ import { Modal } from "@/components/modal";
 import { SubmitButton } from "@/components/submit-button";
 import { Field, Notice, buttonClass, inputClass } from "@/components/ui";
 import { peso } from "@/lib/format";
+import { cleanMoney } from "@/lib/sanitize";
 import type { ActionResult } from "@/lib/validation";
 
 const initial: ActionResult = { ok: false };
@@ -87,14 +88,12 @@ export function LogoutButton({ variant }: { variant: "sidebar" | "tab" }) {
               <input
                 id="cashCounted"
                 name="cashCounted"
-                type="number"
+                type="text"
                 inputMode="decimal"
-                min={0}
-                max={100000}
-                step="0.01"
+                autoComplete="off"
                 required
                 value={cash}
-                onChange={(e) => setCash(e.target.value)}
+                onChange={(e) => setCash(cleanMoney(e.target.value))}
                 className={`${inputClass} text-right text-lg font-bold`}
               />
             </Field>

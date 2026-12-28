@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import { addStaff, createAccount, resetPassword } from "./actions";
 import { CommissionInput } from "./commission-input";
 import { ConfirmForm } from "@/components/confirm-form";
+import { EmailInput, NameInput, PhoneInput } from "@/components/inputs";
 import { PasswordInput } from "@/components/password-input";
 import { Field, Notice, inputClass } from "@/components/ui";
 import { SubmitButton } from "@/components/submit-button";
@@ -17,10 +18,10 @@ export function AddStaffForm() {
   return (
     <ConfirmForm action={action} mode="create" confirmTitle="Add this washer?" confirmLabel="Yes, add" className="grid grid-cols-1 gap-3 sm:grid-cols-[2fr_1.4fr_1fr_auto] sm:items-end">
       <Field label="Full name" htmlFor="fullName" error={errors.fullName}>
-        <input id="fullName" name="fullName" data-label="Full name" maxLength={80} required className={inputClass} />
+        <NameInput id="fullName" name="fullName" data-label="Full name" required className={inputClass} />
       </Field>
       <Field label="Mobile (optional)" htmlFor="phone" error={errors.phone}>
-        <input id="phone" name="phone" data-label="Mobile" inputMode="tel" maxLength={13} className={inputClass} placeholder="09XXXXXXXXX" />
+        <PhoneInput id="phone" name="phone" data-label="Mobile" className={inputClass} />
       </Field>
       <Field label="Commission % (optional)" htmlFor="commissionRate" error={errors.commissionRate} hint="1 to 100">
         <CommissionInput id="commissionRate" name="commissionRate" data-label="Commission %" className={inputClass} />
@@ -41,10 +42,10 @@ export function CreateAccountForm() {
   return (
     <ConfirmForm action={action} mode="create" confirmTitle="Create this account?" confirmLabel="Yes, create" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       <Field label="Full name" htmlFor="acc-name" error={errors.fullName}>
-        <input id="acc-name" name="fullName" data-label="Full name" maxLength={80} required className={inputClass} />
+        <NameInput id="acc-name" name="fullName" data-label="Full name" required className={inputClass} />
       </Field>
       <Field label="Email (used to sign in)" htmlFor="acc-email" error={errors.email}>
-        <input id="acc-email" name="email" data-label="Email" type="email" autoComplete="off" required className={inputClass} />
+        <EmailInput id="acc-email" name="email" data-label="Email" required className={inputClass} />
       </Field>
       <Field label="Role" htmlFor="acc-role" error={errors.role}>
         <select id="acc-role" name="role" data-label="Role" defaultValue="manager" className={inputClass}>

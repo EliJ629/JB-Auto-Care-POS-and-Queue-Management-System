@@ -3,6 +3,7 @@
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { createJob, lookupPlate, type PlateMatch } from "./actions";
+import { cleanMoney, cleanModel, cleanName, cleanPhone, cleanPlate, cleanText } from "@/lib/sanitize";
 import { LogoMark } from "@/components/logo";
 import { Modal } from "@/components/modal";
 import { Card, Field, Notice, buttonClass, inputClass } from "@/components/ui";
@@ -24,7 +25,7 @@ const KIND_LABELS: Record<string, string> = {
   flat: "Other services",
 };
 
-export function NewJobForm({ catalog, washers }: { catalog: Catalog; washers: Washer[] }) {
+export function NewJobForm({ catalog, washers, busyIds }: { catalog: Catalog; washers: Washer[]; busyIds: string[] }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
 
@@ -62,6 +63,13 @@ export function NewJobForm({ catalog, washers }: { catalog: Catalog; washers: Wa
   const total = Number(totalValue) || 0;
   const adjustment = Math.round((total - servicesTotal) * 100) / 100;
 
+  // Washers already working on a car. If any of them is picked, the car can
+  // only go to the Queue.
+  const busyPicked = washers.filter((w) => staffIds.includes(w.id) && busyIds.includes(w.id));
+  const canStart = busyPicked.length === 0;
+  // This car is already on the board: nothing can be saved for it.
+  const plateOnBoard = match?.openJob ?? null;
+
   function toggleWasher(id: string) {
     setStaffIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   }
@@ -82,9 +90,29 @@ export function NewJobForm({ catalog, washers }: { catalog: Catalog; washers: Wa
   }
 
   async function onPlateBlur() {
-    if (plate.trim().length < 2) return;
-    const found = await lookupPlate(plate);
+    if (plate.trim().length < 3) {
+      setMatch(null);
+      return;
+    }
+    let found: PlateMatch | null;
+    try {
+      found = await lookupPlate(plate);
+    } catch {
+      return; // lookup is a convenience; the server checks the plate again on save
+    }
     setMatch(found);
+    if (found?.openJob) {
+      setErrors((prev) => ({
+        ...prev,
+        plate: `This car is already ${found.openJob!.status === "ongoing" ? "On-going" : "in the Queue"} (job #${found.openJob!.jobNo}). Finish or cancel that job first.`,
+      }));
+      return;
+    }
+    setErrors((prev) => {
+      const next = { ...prev };
+      delete next.plate;
+      return next;
+    });
     if (found) {
       setCustomerName(found.customerName);
       setContactNumber(found.contactNumber ?? "");
@@ -112,6 +140,14 @@ export function NewJobForm({ catalog, washers }: { catalog: Catalog; washers: Wa
   // Step 1: check every field, then show the receipt to double-check.
   function submit(action: "queue" | "start") {
     setMessage(null);
+    if (plateOnBoard) {
+      setMessage("This car is already on the job board.");
+      return;
+    }
+    if (action === "start" && !canStart) {
+      setErrors((prev) => ({ ...prev, staffIds: `${busyPicked.map((w) => w.name).join(", ")} ${busyPicked.length > 1 ? "are" : "is"} still busy on another car. Use Queue instead.` }));
+      return;
+    }
     // Same rules as the server, checked here first for quick feedback.
     const check = newJobSchema.safeParse(buildPayload(action));
     if (!check.success) {
@@ -165,7 +201,10 @@ export function NewJobForm({ catalog, washers }: { catalog: Catalog; washers: Wa
           <input
             id="plate"
             value={plate}
-            onChange={(e) => setPlate(e.target.value.toUpperCase())}
+            onChange={(e) => {
+              setPlate(cleanPlate(e.target.value));
+              if (match) setMatch(null);
+            }}
             onBlur={onPlateBlur}
             maxLength={10}
             autoComplete="off"
@@ -174,7 +213,7 @@ export function NewJobForm({ catalog, washers }: { catalog: Catalog; washers: Wa
             placeholder="ABC 1234"
           />
         </Field>
-        {match ? (
+        {match && !match.openJob ? (
           <Notice tone="success">
             Returning customer: <b>{match.customerName}</b>. {match.visits} visit{match.visits === 1 ? "" : "s"}
             {match.lastVisit ? `, last on ${dateLabel(match.lastVisit)}` : ""}.
@@ -183,10 +222,10 @@ export function NewJobForm({ catalog, washers }: { catalog: Catalog; washers: Wa
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Customer name" htmlFor="customerName" error={errors.customerName}>
-            <input id="customerName" value={customerName} onChange={(e) => setCustomerName(e.target.value)} maxLength={80} aria-invalid={Boolean(errors.customerName)} className={inputClass} />
+            <input id="customerName" value={customerName} onChange={(e) => setCustomerName(cleanName(e.target.value))} maxLength={80} autoComplete="off" aria-invalid={Boolean(errors.customerName)} className={inputClass} />
           </Field>
           <Field label="Contact number" htmlFor="contactNumber" error={errors.contactNumber} hint="Optional, 09XXXXXXXXX">
-            <input id="contactNumber" value={contactNumber} onChange={(e) => setContactNumber(e.target.value)} inputMode="tel" maxLength={13} aria-invalid={Boolean(errors.contactNumber)} className={inputClass} />
+            <input id="contactNumber" value={contactNumber} onChange={(e) => setContactNumber(cleanPhone(e.target.value))} inputMode="tel" maxLength={13} placeholder="09XXXXXXXXX" aria-invalid={Boolean(errors.contactNumber)} className={inputClass} />
           </Field>
           <Field label="Vehicle type" htmlFor="vehicleTypeId" error={errors.vehicleTypeId}>
             <select id="vehicleTypeId" value={vehicleTypeId} onChange={(e) => changeVehicle(Number(e.target.value))} className={inputClass}>
@@ -199,7 +238,7 @@ export function NewJobForm({ catalog, washers }: { catalog: Catalog; washers: Wa
             </select>
           </Field>
           <Field label="Vehicle model" htmlFor="model" error={errors.model} hint="Optional">
-            <input id="model" value={model} onChange={(e) => setModel(e.target.value)} maxLength={60} className={inputClass} placeholder="Toyota Vios" />
+            <input id="model" value={model} onChange={(e) => setModel(cleanModel(e.target.value))} maxLength={60} aria-invalid={Boolean(errors.model)} className={inputClass} placeholder="Toyota Vios" />
           </Field>
           {vehicleType?.category === "car" ? (
             <Field label="Size tier for packages" htmlFor="tier" hint="Change only if the car falls between sizes">
@@ -219,10 +258,14 @@ export function NewJobForm({ catalog, washers }: { catalog: Catalog; washers: Wa
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             {washers.map((w) => {
               const on = staffIds.includes(w.id);
+              const busy = busyIds.includes(w.id);
               return (
-                <label key={w.id} className={`flex h-11 cursor-pointer items-center gap-2.5 rounded-xl border px-3 text-sm font-semibold ${on ? "border-brand bg-red-50" : "border-gray-300 bg-white"}`}>
-                  <input type="checkbox" checked={on} onChange={() => toggleWasher(w.id)} className="h-5 w-5 accent-[#c8102e]" />
-                  {w.name}
+                <label key={w.id} className={`flex min-h-11 cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-1.5 text-sm font-semibold ${on ? "border-brand bg-red-50" : "border-gray-300 bg-white"}`}>
+                  <input type="checkbox" checked={on} onChange={() => toggleWasher(w.id)} className="h-5 w-5 shrink-0 accent-[#c8102e]" />
+                  <span className="min-w-0">
+                    {w.name}
+                    {busy ? <span className="block text-[11px] font-bold text-amber-700">Busy on a car</span> : null}
+                  </span>
                 </label>
               );
             })}
@@ -230,6 +273,10 @@ export function NewJobForm({ catalog, washers }: { catalog: Catalog; washers: Wa
           {errors.staffIds ? (
             <p role="alert" className="text-xs font-semibold text-red-700">
               {errors.staffIds}
+            </p>
+          ) : !canStart ? (
+            <p className="text-xs font-semibold text-amber-800">
+              {busyPicked.map((w) => w.name).join(", ")} {busyPicked.length > 1 ? "are" : "is"} still busy, so this car can only be queued.
             </p>
           ) : null}
         </fieldset>
@@ -240,7 +287,9 @@ export function NewJobForm({ catalog, washers }: { catalog: Catalog; washers: Wa
           <h2 className="font-bold">Services</h2>
           <span className="text-sm text-gray-600">{vehicleType?.name}{tier ? ` · ${TIER_LABELS[tier]}` : ""}</span>
         </div>
-        {errors.lines ? <Notice tone="error">{errors.lines}</Notice> : null}
+        {errors.lines || Object.keys(errors).some((k) => k.startsWith("lines.")) ? (
+          <Notice tone="error">{errors.lines ?? Object.entries(errors).find(([k]) => k.startsWith("lines."))?.[1]}</Notice>
+        ) : null}
 
         {grouped.map(([kind, rows]) => (
           <fieldset key={kind} className="flex flex-col gap-2">
@@ -263,12 +312,10 @@ export function NewJobForm({ catalog, washers }: { catalog: Catalog; washers: Wa
                   {on ? (
                     <input
                       aria-label={`Price for ${service.name}`}
-                      type="number"
+                      type="text"
                       inputMode="decimal"
-                      min={service.price_mode === "minimum" ? price : 0}
-                      max={100000}
                       value={selected[service.id]}
-                      onChange={(e) => setSelected((prev) => ({ ...prev, [service.id]: e.target.value }))}
+                      onChange={(e) => setSelected((prev) => ({ ...prev, [service.id]: cleanMoney(e.target.value) }))}
                       className="h-9 w-24 rounded-lg border border-gray-300 px-2 text-right text-sm font-bold"
                     />
                   ) : (
@@ -289,18 +336,16 @@ export function NewJobForm({ catalog, washers }: { catalog: Catalog; washers: Wa
                   aria-label="Custom service description"
                   value={line.description}
                   maxLength={80}
-                  onChange={(e) => setCustomLines((prev) => prev.map((l, i) => (i === index ? { ...l, description: e.target.value } : l)))}
+                  onChange={(e) => setCustomLines((prev) => prev.map((l, i) => (i === index ? { ...l, description: cleanText(e.target.value) } : l)))}
                   placeholder="Seat stain removal"
                   className={`${inputClass} h-10 flex-1`}
                 />
                 <input
                   aria-label="Custom service price"
-                  type="number"
+                  type="text"
                   inputMode="decimal"
-                  min={1}
-                  max={100000}
                   value={line.price}
-                  onChange={(e) => setCustomLines((prev) => prev.map((l, i) => (i === index ? { ...l, price: e.target.value } : l)))}
+                  onChange={(e) => setCustomLines((prev) => prev.map((l, i) => (i === index ? { ...l, price: cleanMoney(e.target.value) } : l)))}
                   placeholder="Price"
                   className="h-10 w-24 rounded-lg border border-gray-300 px-2 text-right text-sm font-bold"
                 />
@@ -337,15 +382,12 @@ export function NewJobForm({ catalog, washers }: { catalog: Catalog; washers: Wa
           >
             <input
               id="totalAmount"
-              type="number"
+              type="text"
               inputMode="decimal"
-              min={1}
-              max={100000}
-              step="0.01"
               value={totalValue}
               onChange={(e) => {
                 setTotalEdited(true);
-                setTotalAmount(e.target.value);
+                setTotalAmount(cleanMoney(e.target.value));
               }}
               aria-invalid={Boolean(errors.totalAmount)}
               className={`${inputClass} h-13 text-right text-2xl font-extrabold`}
@@ -364,10 +406,16 @@ export function NewJobForm({ catalog, washers }: { catalog: Catalog; washers: Wa
         </div>
         {message ? <Notice tone="error">{message}</Notice> : null}
         <div className="flex gap-3">
-          <button type="button" disabled={pending} onClick={() => submit("queue")} className={`${buttonClass("outline")} h-13 flex-1 border-2 border-gray-900 text-base`}>
+          <button type="button" disabled={pending || Boolean(plateOnBoard)} onClick={() => submit("queue")} className={`${buttonClass("outline")} h-13 flex-1 border-2 border-gray-900 text-base disabled:cursor-not-allowed disabled:opacity-40`}>
             Queue
           </button>
-          <button type="button" disabled={pending} onClick={() => submit("start")} className={`${buttonClass("primary")} h-13 flex-1 text-base`}>
+          <button
+            type="button"
+            disabled={pending || !canStart || Boolean(plateOnBoard)}
+            title={!canStart ? "A picked washer is still busy. Use Queue." : undefined}
+            onClick={() => submit("start")}
+            className={`${buttonClass("primary")} h-13 flex-1 text-base disabled:cursor-not-allowed disabled:opacity-40`}
+          >
             Start now
           </button>
         </div>
@@ -395,7 +443,7 @@ export function NewJobForm({ catalog, washers }: { catalog: Catalog; washers: Wa
             ) : null}
             <dt className="text-gray-600">Vehicle</dt>
             <dd className="text-right">
-              {[model.trim(), vehicleType?.name, tier ? TIER_LABELS[tier] : null].filter(Boolean).join(", ")}
+              {[...new Set([model.trim(), vehicleType?.name, tier ? TIER_LABELS[tier] : null].filter(Boolean))].join(", ")}
             </dd>
             <dt className="text-gray-600">Washer{chosenWashers.length > 1 ? "s" : ""}</dt>
             <dd className="text-right">{chosenWashers.map((w) => w.name).join(", ")}</dd>

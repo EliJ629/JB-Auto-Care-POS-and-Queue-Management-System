@@ -1,5 +1,6 @@
 "use client";
 
+import { cleanMoney } from "@/lib/sanitize";
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { createGcashQr, isJobPaid, payCash, simulateGcashPayment } from "./actions";
@@ -117,7 +118,7 @@ export function PaymentPanel({ jobId, total, testMode }: { jobId: string; total:
       {method === "cash" ? (
         <>
           <Field label="Cash received (PHP)" htmlFor="cash">
-            <input id="cash" type="number" inputMode="decimal" min={total} max={100000} step="0.01" value={cash} onChange={(e) => setCash(e.target.value)} className={`${inputClass} h-13 text-xl font-bold`} />
+            <input id="cash" type="text" inputMode="decimal" autoComplete="off" value={cash} onChange={(e) => setCash(cleanMoney(e.target.value))} aria-invalid={cash !== "" && Number(cash) < total} className={`${inputClass} h-13 text-xl font-bold`} />
           </Field>
           <div className="flex justify-between text-lg">
             <span className="text-gray-600">Change</span>

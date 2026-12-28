@@ -30,10 +30,11 @@ export default async function HomePage() {
     washersOnDuty(supabase, today),
   ]);
 
-  const jobs = asJobs(active.data);
+  const jobs = asJobs(active.data, active.error);
+  const busy = busyFrom(jobs);
   const queued = jobs.filter((j) => j.status === "queued");
   const ongoing = jobs.filter((j) => j.status === "ongoing");
-  const doneToday = asJobs(done.data);
+  const doneToday = asJobs(done.data, done.error);
   const salesToday = doneToday.reduce((sum, j) => sum + j.total, 0);
   const waitMinutes = Math.round(((queued.length + ongoing.length) * AVERAGE_JOB_MINUTES) / Math.max(1, washers.length));
 
@@ -66,10 +67,10 @@ export default async function HomePage() {
 
       <div className="flex flex-wrap items-start gap-4">
         <Column title="Queue" tone="amber" count={queued.length}>
-          {queued.length === 0 ? <Empty>No cars waiting.</Empty> : queued.map((job) => <ActiveCard key={job.id} job={job} />)}
+          {queued.length === 0 ? <Empty>No cars waiting.</Empty> : queued.map((job) => <ActiveCard key={job.id} job={job} busy={busy} />)}
         </Column>
         <Column title="On-going" tone="blue" count={ongoing.length}>
-          {ongoing.length === 0 ? <Empty>No cars being washed.</Empty> : ongoing.map((job) => <ActiveCard key={job.id} job={job} />)}
+          {ongoing.length === 0 ? <Empty>No cars being washed.</Empty> : ongoing.map((job) => <ActiveCard key={job.id} job={job} busy={busy} />)}
         </Column>
         <Column title="Done today" tone="green" count={doneToday.length}>
           {doneToday.length === 0 ? (
@@ -129,8 +130,19 @@ function Empty({ children }: { children: React.ReactNode }) {
   return <p className="px-2 py-6 text-center text-sm text-gray-600">{children}</p>;
 }
 
-function ActiveCard({ job }: { job: JobRow }) {
+// Washers working on a car right now (from the On-going jobs on the board).
+function busyFrom(jobs: JobRow[]): Map<string, string> {
+  const busy = new Map<string, string>();
+  for (const j of jobs.filter((x) => x.status === "ongoing")) {
+    for (const w of j.washers) if (w.staff) busy.set(w.staff.id, w.staff.full_name);
+  }
+  return busy;
+}
+
+function ActiveCard({ job, busy }: { job: JobRow; busy: Map<string, string> }) {
   const queued = job.status === "queued";
+  // A queued car can't start while one of its washers is busy on another car.
+  const busyNames = queued ? job.washers.map((w) => w.staff).filter((w) => w && busy.has(w.id)).map((w) => w!.full_name.split(" ")[0]) : [];
   const minutes = minutesSince(queued ? job.queued_at ?? job.created_at : job.started_at);
   return (
     <article className="flex flex-col gap-2 rounded-xl bg-white p-3.5 shadow-sm">
@@ -146,7 +158,13 @@ function ActiveCard({ job }: { job: JobRow }) {
       <div className="text-sm">
         {job.items.map((i) => i.description).join(" + ")} · <b>{peso(job.total)}</b>
       </div>
-      <JobActions jobId={job.id} plate={job.vehicle?.plate_number ?? "this car"} status={queued ? "queued" : "ongoing"} />
+      {queued ? <div className="text-xs text-gray-600">Washer{job.washers.length > 1 ? "s" : ""}: {washerNames(job)}</div> : null}
+      <JobActions
+        jobId={job.id}
+        plate={job.vehicle?.plate_number ?? "this car"}
+        status={queued ? "queued" : "ongoing"}
+        startBlockedBy={busyNames.length ? `${busyNames.join(", ")} ${busyNames.length > 1 ? "are" : "is"} still busy on another car` : null}
+      />
     </article>
   );
 }

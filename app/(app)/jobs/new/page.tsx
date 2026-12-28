@@ -5,7 +5,7 @@ import { Notice, PageHeader } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
 import { loadCatalog } from "@/lib/catalog";
 import { manilaToday } from "@/lib/format";
-import { washersOnDuty } from "@/lib/jobs";
+import { busyWasherIds, washersOnDuty } from "@/lib/jobs";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "New job" };
@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: "New job" };
 export default async function NewJobPage() {
   const user = await getCurrentUser();
   const supabase = await createClient();
-  const [catalog, washers] = await Promise.all([loadCatalog(supabase), washersOnDuty(supabase, manilaToday())]);
+  const [catalog, washers, busy] = await Promise.all([loadCatalog(supabase), washersOnDuty(supabase, manilaToday()), busyWasherIds(supabase)]);
 
   return (
     <div className="flex flex-col gap-5">
@@ -36,7 +36,7 @@ export default async function NewJobPage() {
           first.
         </Notice>
       ) : (
-        <NewJobForm catalog={catalog} washers={washers.map((w) => ({ id: w.id, name: w.full_name }))} />
+        <NewJobForm catalog={catalog} washers={washers.map((w) => ({ id: w.id, name: w.full_name }))} busyIds={[...busy]} />
       )}
     </div>
   );
