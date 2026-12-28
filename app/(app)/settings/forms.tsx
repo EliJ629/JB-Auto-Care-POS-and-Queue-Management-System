@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState, useTransition } from "react";
+import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { confirmPasswordChange, requestPasswordCode, saveDuty } from "./actions";
 import { ConfirmForm } from "@/components/confirm-form";
 import { PasswordInput } from "@/components/password-input";
@@ -12,18 +12,57 @@ const initial: ActionResult = { ok: false };
 
 export function DutyForm({ staff, onDuty }: { staff: { id: string; full_name: string }[]; onDuty: string[] }) {
   const [state, action] = useActionState(saveDuty, initial);
+  const [checked, setChecked] = useState<Set<string>>(() => new Set(onDuty));
+  const allRef = useRef<HTMLInputElement>(null);
+  const allOn = staff.length > 0 && staff.every((s) => checked.has(s.id));
+  const someOn = staff.some((s) => checked.has(s.id));
+
+  // Select All shows a dash when only some washers are ticked.
+  useEffect(() => {
+    if (allRef.current) allRef.current.indeterminate = someOn && !allOn;
+  }, [someOn, allOn]);
+
+  function toggle(id: string) {
+    setChecked((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  // Ticking Select All ticks everyone; unticking it clears every box.
+  function toggleAll() {
+    setChecked(allOn ? new Set() : new Set(staff.map((s) => s.id)));
+  }
+
   return (
-    <ConfirmForm action={action} confirmTitle="Save washers on duty?" subjectLabel="Washers on duty" subject={`Today, ${new Date().toLocaleDateString("en-PH", { timeZone: "Asia/Manila", weekday: "long", month: "long", day: "numeric" })}`} className="flex flex-col">
+    <ConfirmForm
+      action={action}
+      confirmTitle="Save washers on duty?"
+      subjectLabel="Washers on duty"
+      subject={`Today, ${new Date().toLocaleDateString("en-PH", { timeZone: "Asia/Manila", weekday: "long", month: "long", day: "numeric" })}`}
+      className="flex flex-col"
+    >
       {staff.length === 0 ? <p className="py-4 text-sm text-gray-600">No washers yet. The Admin adds them under Staff.</p> : null}
+      {staff.length > 0 ? (
+        <label className="flex h-12 cursor-pointer items-center justify-between rounded-lg bg-gray-50 px-2 text-[15px] font-bold">
+          <span>
+            Select all <span className="font-semibold text-gray-500">({checked.size} of {staff.length} ticked)</span>
+          </span>
+          <input ref={allRef} type="checkbox" checked={allOn} onChange={toggleAll} aria-label="Select all washers" className="h-5 w-5 accent-[#c8102e]" />
+        </label>
+      ) : null}
       {staff.map((s) => (
-        <label key={s.id} className="flex h-12 items-center justify-between border-t border-gray-100 text-[15px] font-semibold">
+        <label key={s.id} className="flex h-12 cursor-pointer items-center justify-between border-t border-gray-100 px-2 text-[15px] font-semibold">
           {s.full_name}
           <input
             type="checkbox"
             name="staff"
             value={s.id}
             data-label={`${s.full_name} on duty`}
-            defaultChecked={onDuty.includes(s.id)}
+            checked={checked.has(s.id)}
+            onChange={() => toggle(s.id)}
             className="h-5 w-5 accent-[#c8102e]"
           />
         </label>

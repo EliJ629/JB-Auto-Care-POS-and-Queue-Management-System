@@ -1,34 +1,28 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { updatePrice, updateVehicleTier } from "../actions";
-import { ConfirmForm } from "@/components/confirm-form";
-import { MoneyInput } from "@/components/inputs";
-import { Card, Notice, PageHeader } from "@/components/ui";
-import { SubmitButton } from "@/components/submit-button";
-import { loadCatalog } from "@/lib/catalog";
-import { TIER_LABELS } from "@/lib/format";
+import { ServicesTab, SizesTab, type Price, type Svc, type VType } from "./tabs";
+import { Notice, PageHeader } from "@/components/ui";
+import { CATEGORIES, categoryForTab, type Category } from "@/lib/catalog-meta";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Packages and prices" };
 
 export default async function PricesPage({ searchParams }: PageProps<"/admin/prices">) {
-  const { saved, error } = await searchParams;
-  const supabase = await createClient();
-  const catalog = await loadCatalog(supabase);
+  const sp = await searchParams;
+  const category = categoryForTab(typeof sp.tab === "string" ? sp.tab : undefined);
+  const saved = typeof sp.saved === "string" ? sp.saved : null;
+  const error = typeof sp.error === "string" ? sp.error : null;
 
-  const rows = catalog.services.map((service) => ({
-    service,
-    prices: catalog.prices
-      .filter((p) => p.service_id === service.id)
-      .map((p) => ({
-        ...p,
-        appliesTo: p.vehicle_type_id
-          ? catalog.vehicleTypes.find((t) => t.id === p.vehicle_type_id)?.name ?? "Unknown"
-          : p.size_tier
-            ? `${TIER_LABELS[p.size_tier]} tier`
-            : "All vehicles",
-      })),
-  }));
+  const supabase = await createClient();
+  const [{ data: types }, { data: services }, { data: prices }] = await Promise.all([
+    supabase.from("vehicle_types").select("id, name, category, size_tier, examples, is_active").order("sort_order"),
+    supabase.from("services").select("id, name, kind, price_mode, includes, is_active").order("sort_order"),
+    supabase.from("service_prices").select("id, service_id, vehicle_type_id, size_tier, price"),
+  ]);
+  const allTypes = (types ?? []) as VType[];
+  const allServices = (services ?? []) as Svc[];
+  const allPrices = ((prices ?? []) as Price[]).map((p) => ({ ...p, price: Number(p.price) }));
+  const countFor = (c: Category) => (c.kind ? allServices.filter((s) => s.kind === c.kind).length : allTypes.length);
 
   return (
     <div className="flex flex-col gap-5">
@@ -36,66 +30,30 @@ export default async function PricesPage({ searchParams }: PageProps<"/admin/pri
         ‹ Settings / Admin
       </Link>
       <PageHeader title="Packages and prices" subtitle="All prices in PHP. Every change is saved to the audit log; past sales keep their price." />
-      {typeof saved === "string" ? <Notice tone="success">{saved}</Notice> : null}
-      {typeof error === "string" ? <Notice tone="error">{error}</Notice> : null}
 
-      <Card className="overflow-x-auto p-5">
-        <h2 className="mb-1 font-bold">Size tier of each vehicle type</h2>
-        <p className="mb-3 text-sm text-gray-600">Packages and detailing are priced by tier. The manager can still switch tiers on a job.</p>
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-3">
-          {catalog.vehicleTypes
-            .filter((t) => t.category === "car")
-            .map((t) => (
-              <ConfirmForm key={t.id} action={updateVehicleTier} confirmTitle="Change this size tier?" subjectLabel="Vehicle type" subject={`${t.name} (${t.examples})`} className="flex items-center gap-2 rounded-xl border border-gray-200 p-2.5">
-                <input type="hidden" name="vehicleTypeId" value={t.id} />
-                <label htmlFor={`tier-${t.id}`} className="flex-1 text-sm font-semibold">
-                  {t.name}
-                  <span className="block text-xs font-normal text-gray-600">{t.examples}</span>
-                </label>
-                <select id={`tier-${t.id}`} name="tier" data-label="Size tier" defaultValue={t.size_tier ?? ""} className="h-9 rounded-lg border border-gray-300 px-2 text-sm">
-                  <option value="">None</option>
-                  {Object.entries(TIER_LABELS).map(([v, l]) => (
-                    <option key={v} value={v}>
-                      {l}
-                    </option>
-                  ))}
-                </select>
-                <SubmitButton variant="outline" className="h-9 px-3 text-xs" pendingLabel="...">
-                  Save
-                </SubmitButton>
-              </ConfirmForm>
-            ))}
-        </div>
-      </Card>
+      <nav aria-label="Price categories" className="flex gap-1.5 overflow-x-auto pb-1">
+        {CATEGORIES.map((c) => (
+          <Link
+            key={c.tab}
+            href={`/admin/prices?tab=${c.tab}`}
+            aria-current={c.tab === category.tab ? "page" : undefined}
+            className={`shrink-0 rounded-full px-4 py-2 text-sm font-semibold ${c.tab === category.tab ? "bg-ink text-white" : "bg-white shadow-[0_0_0_1px_#e5e7eb] hover:bg-gray-50"}`}
+          >
+            {c.label} <span className={c.tab === category.tab ? "text-gray-300" : "text-gray-500"}>({countFor(c)})</span>
+          </Link>
+        ))}
+      </nav>
+      <p className="-mt-2 text-sm text-gray-600">{category.help}</p>
 
-      {rows.map(({ service, prices }) => (
-        <Card key={service.id} className="p-5">
-          <h2 className="font-bold">{service.name}</h2>
-          {service.includes ? <p className="text-sm text-gray-600">{service.includes}</p> : null}
-          <div className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-2.5">
-            {prices.map((p) => (
-              <ConfirmForm key={p.id} action={updatePrice} confirmTitle="Change this price?" subjectLabel="Price" subject={`${service.name}, ${p.appliesTo}`} className="flex items-center gap-2 rounded-xl border border-gray-200 p-2.5">
-                <input type="hidden" name="priceId" value={p.id} />
-                <label htmlFor={`price-${p.id}`} className="flex-1 text-sm font-semibold">
-                  {p.appliesTo}
-                  {service.price_mode === "minimum" ? <span className="block text-xs font-normal text-gray-600">minimum</span> : null}
-                </label>
-                <MoneyInput
-                  id={`price-${p.id}`}
-                  name="price"
-                  data-label="Price (PHP)"
-                  defaultValue={String(Number(p.price))}
-                  required
-                  className="h-9 w-24 rounded-lg border border-gray-300 px-2 text-right text-sm font-bold"
-                />
-                <SubmitButton variant="outline" className="h-9 px-3 text-xs" pendingLabel="...">
-                  Save
-                </SubmitButton>
-              </ConfirmForm>
-            ))}
-          </div>
-        </Card>
-      ))}
+      {saved ? <Notice tone="success">{saved}</Notice> : null}
+      {error ? <Notice tone="error">{error}</Notice> : null}
+
+      {category.tab === "sizes" ? (
+        <SizesTab types={allTypes} />
+      ) : (
+        <ServicesTab category={category} services={allServices.filter((s) => s.kind === category.kind)} types={allTypes} prices={allPrices} />
+      )}
     </div>
   );
 }
+

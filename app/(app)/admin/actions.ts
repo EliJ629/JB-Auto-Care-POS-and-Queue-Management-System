@@ -6,41 +6,10 @@ import { z } from "zod";
 import { requireAdmin } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
-import { accountSchema, fieldErrors, priceSchema, sizeTier, staffSchema, strongPassword, uuidSchema, type ActionResult } from "@/lib/validation";
+import { accountSchema, fieldErrors, staffSchema, strongPassword, uuidSchema, type ActionResult } from "@/lib/validation";
 
 function back(path: string, message: string, ok = false): never {
   redirect(`${path}?${ok ? "saved" : "error"}=${encodeURIComponent(message)}`);
-}
-
-// ---------- Prices ----------
-
-export async function updatePrice(formData: FormData) {
-  await requireAdmin();
-  const parsed = priceSchema.safeParse({ priceId: formData.get("priceId"), price: formData.get("price") });
-  if (!parsed.success) back("/admin/prices", parsed.error.issues[0].message);
-
-  const supabase = await createClient();
-  const { error } = await supabase.from("service_prices").update({ price: parsed.data.price }).eq("id", parsed.data.priceId);
-  if (error) back("/admin/prices", "Couldn't save the price.");
-  revalidatePath("/admin/prices");
-  back("/admin/prices", "Price saved. Past sales keep their old price.", true);
-}
-
-export async function updateVehicleTier(formData: FormData) {
-  await requireAdmin();
-  const parsed = z
-    .object({ vehicleTypeId: z.coerce.number().int().positive(), tier: z.union([sizeTier, z.literal("")]) })
-    .safeParse({ vehicleTypeId: formData.get("vehicleTypeId"), tier: formData.get("tier") });
-  if (!parsed.success) back("/admin/prices", "Invalid size tier.");
-
-  const supabase = await createClient();
-  const { error } = await supabase
-    .from("vehicle_types")
-    .update({ size_tier: parsed.data.tier || null })
-    .eq("id", parsed.data.vehicleTypeId);
-  if (error) back("/admin/prices", "Couldn't save the size tier.");
-  revalidatePath("/admin/prices");
-  back("/admin/prices", "Size tier saved.", true);
 }
 
 // ---------- Washers ----------

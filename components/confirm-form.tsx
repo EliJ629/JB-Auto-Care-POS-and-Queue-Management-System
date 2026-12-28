@@ -37,6 +37,7 @@ export function ConfirmForm({
   subject,
   subjectFrom,
   subjectLabel,
+  emptyText = "(empty)",
   mode = "edit",
   danger = false,
   children,
@@ -50,6 +51,8 @@ export function ConfirmForm({
   subjectFrom?: string;
   // What kind of thing it is, e.g. "Washer" or "Price".
   subjectLabel: string;
+  // How an empty field is shown, e.g. "Not offered" for a cleared price.
+  emptyText?: string;
   mode?: "edit" | "create";
   danger?: boolean;
 }) {
@@ -121,9 +124,9 @@ export function ConfirmForm({
                   ) : (
                     <div className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
                       <span className="text-xs font-semibold text-gray-500">Was</span>
-                      <span className="text-gray-500 line-through">{c.before || "(empty)"}</span>
+                      <span className="text-gray-500 line-through">{c.before || emptyText}</span>
                       <span className="text-xs font-semibold text-gray-500">Now</span>
-                      <span className="font-bold text-gray-900">{c.after || "(empty)"}</span>
+                      <span className="font-bold text-gray-900">{c.after || emptyText}</span>
                     </div>
                   )}
                 </li>
