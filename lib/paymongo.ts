@@ -13,10 +13,18 @@ export function isPaymongoConfigured(): boolean {
   return Boolean(process.env.PAYMONGO_SECRET_KEY);
 }
 
-// Test mode lets the "simulate payment" button work. Live keys never allow it.
+// Test mode: a PayMongo test key, where no real money moves.
 export function isTestMode(): boolean {
+  return (process.env.PAYMONGO_SECRET_KEY ?? "").startsWith("sk_test_");
+}
+
+// The "Simulate payment" button marks GCash as paid without money. Allowed with
+// a test key, or with no key only when ALLOW_GCASH_SIMULATION=true (for a
+// demo). Never with a live key, so a real shop can't fake GCash sales.
+export function isSimulationAllowed(): boolean {
   const key = process.env.PAYMONGO_SECRET_KEY ?? "";
-  return key === "" || key.startsWith("sk_test_");
+  if (key.startsWith("sk_test_")) return true;
+  return key === "" && process.env.ALLOW_GCASH_SIMULATION === "true";
 }
 
 async function call<T>(path: string, body: unknown): Promise<T> {

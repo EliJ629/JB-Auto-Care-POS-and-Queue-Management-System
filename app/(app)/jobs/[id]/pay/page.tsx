@@ -6,7 +6,7 @@ import { Card, Notice, PageHeader } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
 import { asJobs, JOB_SELECT, washerNames } from "@/lib/jobs";
 import { peso } from "@/lib/format";
-import { isTestMode } from "@/lib/paymongo";
+import { isSimulationAllowed } from "@/lib/paymongo";
 import { createClient } from "@/lib/supabase/server";
 import { uuidSchema } from "@/lib/validation";
 
@@ -53,7 +53,7 @@ export default async function PayPage({ params }: PageProps<"/jobs/[id]/pay">) {
               <span>{peso(job.total)}</span>
             </div>
           </Card>
-          <PaymentPanel jobId={job.id} total={job.total} testMode={isTestMode()} />
+          <PaymentPanel jobId={job.id} total={job.total} testMode={isSimulationAllowed()} />
         </div>
       )}
     </div>

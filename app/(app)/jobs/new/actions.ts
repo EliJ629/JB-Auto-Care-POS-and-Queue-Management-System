@@ -203,7 +203,7 @@ export async function createJob(input: unknown): Promise<ActionResult> {
     supabase.from("job_staff").insert(job.staffIds.map((staff_id) => ({ job_id: created.id, staff_id }))),
   ]);
   if (itemsError || staffError) {
-    await supabase.from("jobs").update({ status: "cancelled", cancel_reason: "Saving the job details failed" }).eq("id", created.id);
+    await supabase.rpc("cancel_job", { p_job_id: created.id, p_reason: "Saving the job details failed" });
     return { ok: false, message: "Couldn't save the job details. Try again." };
   }
 
