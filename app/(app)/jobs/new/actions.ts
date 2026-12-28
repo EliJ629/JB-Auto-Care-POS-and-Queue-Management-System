@@ -1,0 +1,178 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { getCurrentUser } from "@/lib/auth";
+import { loadCatalog } from "@/lib/catalog";
+import { manilaToday } from "@/lib/format";
+import { washersOnDuty } from "@/lib/jobs";
+import { listPrice, type SizeTier } from "@/lib/pricing";
+import { createClient } from "@/lib/supabase/server";
+import { fieldErrors, newJobSchema, plateNumber, type ActionResult } from "@/lib/validation";
+
+export interface PlateMatch {
+  customerName: string;
+  contactNumber: string | null;
+  vehicleTypeId: number;
+  model: string | null;
+  visits: number;
+  lastVisit: string | null;
+}
+
+// Looks up a returning customer by plate number.
+export async function lookupPlate(plate: string): Promise<PlateMatch | null> {
+  await getCurrentUser();
+  const parsed = plateNumber.safeParse(plate);
+  if (!parsed.success) return null;
+
+  const supabase = await createClient();
+  const { data: vehicle } = await supabase
+    .from("vehicles")
+    .select("id, model, vehicle_type_id, customer:customers(full_name, contact_number)")
+    .eq("plate_number", parsed.data)
+    .maybeSingle();
+  if (!vehicle) return null;
+
+  const { data: visits, count } = await supabase
+    .from("jobs")
+    .select("done_at", { count: "exact" })
+    .eq("vehicle_id", vehicle.id)
+    .eq("status", "done")
+    .order("done_at", { ascending: false })
+    .limit(1);
+
+  const customer = vehicle.customer as unknown as { full_name: string; contact_number: string | null } | null;
+  return {
+    customerName: customer?.full_name ?? "",
+    contactNumber: customer?.contact_number ?? null,
+    vehicleTypeId: vehicle.vehicle_type_id,
+    model: vehicle.model,
+    visits: count ?? 0,
+    lastVisit: visits?.[0]?.done_at ?? null,
+  };
+}
+
+export async function createJob(input: unknown): Promise<ActionResult> {
+  const user = await getCurrentUser();
+  if (!user.shiftId) {
+    return { ok: false, message: "You have no open shift. Sign out and sign in again." };
+  }
+
+  const parsed = newJobSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, message: "Check the highlighted fields.", errors: fieldErrors(parsed.error) };
+  }
+  const job = parsed.data;
+  const supabase = await createClient();
+
+  // Prices always come from the database. The browser only says which
+  // services were picked and what was charged for each.
+  const catalog = await loadCatalog(supabase);
+  const type = catalog.vehicleTypes.find((t) => t.id === job.vehicleTypeId);
+  if (!type) return { ok: false, errors: { vehicleTypeId: "Choose a vehicle type" } };
+  const tier = (job.sizeTier ?? type.size_tier) as SizeTier | null;
+
+  const seen = new Set<number>();
+  const items: { service_id: number | null; description: string; list_price: number; charged_price: number; is_custom: boolean }[] = [];
+  for (const line of job.lines) {
+    if (seen.has(line.serviceId)) continue;
+    seen.add(line.serviceId);
+    const service = catalog.services.find((s) => s.id === line.serviceId);
+    const list = listPrice(catalog, line.serviceId, type.id, tier);
+    if (!service || list === null) {
+      return { ok: false, errors: { lines: "One of the services isn't offered for this vehicle. Reload and try again." } };
+    }
+    if (service.price_mode === "minimum" && line.price < list) {
+      return { ok: false, errors: { lines: `${service.name} can't be less than ${list}.` } };
+    }
+    items.push({ service_id: service.id, description: service.name, list_price: list, charged_price: line.price, is_custom: false });
+  }
+  for (const custom of job.customLines) {
+    items.push({ service_id: null, description: custom.description, list_price: custom.price, charged_price: custom.price, is_custom: true });
+  }
+  const total = Math.round(items.reduce((sum, i) => sum + i.charged_price, 0) * 100) / 100;
+
+  // The washer must be active and on duty today.
+  const onDuty = await washersOnDuty(supabase, manilaToday());
+  if (!onDuty.some((w) => w.id === job.staffId)) {
+    return { ok: false, errors: { staffId: "This washer isn't on duty today." } };
+  }
+
+  // Returning customer: reuse the vehicle and update details. New plate: create both.
+  const { data: existing } = await supabase
+    .from("vehicles")
+    .select("id, customer_id")
+    .eq("plate_number", job.plate)
+    .maybeSingle();
+
+  let customerId: string;
+  let vehicleId: string;
+  if (existing) {
+    customerId = existing.customer_id;
+    vehicleId = existing.id;
+    await supabase
+      .from("customers")
+      .update({ full_name: job.customerName, contact_number: job.contactNumber })
+      .eq("id", customerId);
+    await supabase
+      .from("vehicles")
+      .update({ vehicle_type_id: type.id, model: job.model })
+      .eq("id", vehicleId);
+  } else {
+    const { data: customer, error: customerError } = await supabase
+      .from("customers")
+      .insert({ full_name: job.customerName, contact_number: job.contactNumber })
+      .select("id")
+      .single();
+    if (customerError || !customer) return { ok: false, message: "Couldn't save the customer. Try again." };
+    customerId = customer.id;
+
+    const { data: vehicle, error: vehicleError } = await supabase
+      .from("vehicles")
+      .insert({ customer_id: customerId, plate_number: job.plate, vehicle_type_id: type.id, model: job.model })
+      .select("id")
+      .single();
+    if (vehicleError || !vehicle) return { ok: false, message: "Couldn't save the vehicle. Try again." };
+    vehicleId = vehicle.id;
+  }
+
+  // A car can't be on the board twice.
+  const { count: openCount } = await supabase
+    .from("jobs")
+    .select("id", { count: "exact", head: true })
+    .eq("vehicle_id", vehicleId)
+    .in("status", ["queued", "ongoing"]);
+  if ((openCount ?? 0) > 0) {
+    return { ok: false, errors: { plate: "This plate is already on the job board." } };
+  }
+
+  const now = new Date().toISOString();
+  const { data: created, error: jobError } = await supabase
+    .from("jobs")
+    .insert({
+      customer_id: customerId,
+      vehicle_id: vehicleId,
+      vehicle_type_id: type.id,
+      size_tier: tier,
+      staff_id: job.staffId,
+      status: job.action === "start" ? "ongoing" : "queued",
+      total,
+      created_by: user.id,
+      shift_id: user.shiftId,
+      queued_at: now,
+      started_at: job.action === "start" ? now : null,
+    })
+    .select("id")
+    .single();
+  if (jobError || !created) return { ok: false, message: "Couldn't save the job. Try again." };
+
+  const { error: itemsError } = await supabase
+    .from("job_items")
+    .insert(items.map((i) => ({ ...i, job_id: created.id })));
+  if (itemsError) {
+    await supabase.from("jobs").update({ status: "cancelled", cancel_reason: "Saving services failed" }).eq("id", created.id);
+    return { ok: false, message: "Couldn't save the services. Try again." };
+  }
+
+  revalidatePath("/home");
+  return { ok: true };
+}
