@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { LoginForm } from "./login-form";
+import { LogoFull, LogoMark } from "@/components/logo";
 
 export const metadata: Metadata = { title: "Sign in" };
 
@@ -13,21 +14,26 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const notice = typeof error === "string" ? NOTICES[error] : undefined;
 
   return (
-    <div className="flex min-h-screen flex-wrap bg-white">
-      <section className="flex flex-[1_1_380px] flex-col justify-between gap-10 bg-ink px-8 py-12 text-white md:px-14 md:py-16">
-        <div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-5xl font-extrabold italic tracking-tight text-[#f23b4f] md:text-6xl">JB</span>
-            <span className="text-2xl font-extrabold md:text-3xl">AUTO CARE</span>
+    <div className="flex min-h-dvh flex-col bg-white md:flex-row">
+      {/* Phones: a slim brand bar so the whole form fits on one screen. */}
+      <header className="flex h-16 shrink-0 items-center bg-ink px-5 md:hidden">
+        <LogoFull dark />
+      </header>
+
+      {/* Tablets and computers: the full brand panel. */}
+      <section className="hidden flex-[1_1_380px] flex-col justify-between gap-10 bg-ink px-14 py-16 text-white md:flex">
+        <div className="flex items-center gap-4">
+          <LogoMark size={72} />
+          <div>
+            <div className="text-3xl font-extrabold">AUTO CARE</div>
+            <div className="mt-1 text-xs font-semibold tracking-[0.4em] text-gray-300">SERVICES</div>
           </div>
-          <div className="mt-1 text-xs font-semibold tracking-[0.4em] text-gray-300">SERVICES</div>
         </div>
-        <p className="hidden max-w-md text-3xl font-bold leading-tight md:block">
-          Every car, every peso, recorded at the counter.
-        </p>
-        <p className="hidden text-sm text-gray-400 md:block">Counter system</p>
+        <p className="max-w-md text-3xl font-bold leading-tight">Every car, every peso, recorded at the counter.</p>
+        <p className="text-sm text-gray-400">Counter system</p>
       </section>
-      <section className="flex flex-[999_1_480px] items-center justify-center px-6 py-12">
+
+      <section className="flex flex-1 items-center justify-center px-5 py-5 md:flex-[999_1_480px] md:px-6 md:py-12">
         <LoginForm notice={notice} />
       </section>
     </div>

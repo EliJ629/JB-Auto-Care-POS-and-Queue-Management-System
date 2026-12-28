@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { setAccountStatus } from "../actions";
 import { CreateAccountForm, ResetPasswordForm } from "../forms";
+import { ConfirmForm } from "@/components/confirm-form";
 import { Card, Notice, PageHeader } from "@/components/ui";
 import { SubmitButton } from "@/components/submit-button";
 import { getCurrentUser } from "@/lib/auth";
@@ -54,23 +55,23 @@ export default async function AccountsPage({ searchParams }: PageProps<"/admin/a
                 </div>
                 <div className="text-sm text-gray-600">{emails.get(p.id) ?? ""}</div>
               </div>
-              <form action={setAccountStatus} className="flex items-end gap-2">
+              <ConfirmForm action={setAccountStatus} confirmTitle={`Save changes to ${p.full_name}?`} danger className="flex items-end gap-2">
                 <input type="hidden" name="id" value={p.id} />
                 <label className="flex flex-col gap-1 text-xs font-semibold text-gray-700">
                   Role
-                  <select name="role" defaultValue={p.role} className="h-9 rounded-lg border border-gray-300 px-2 text-sm text-gray-900">
+                  <select name="role" data-label="Role" defaultValue={p.role} className="h-9 rounded-lg border border-gray-300 px-2 text-sm text-gray-900">
                     <option value="manager">Manager</option>
                     <option value="admin">Admin</option>
                   </select>
                 </label>
                 <label className="flex h-9 items-center gap-1.5 text-sm font-semibold">
-                  <input type="checkbox" name="isActive" defaultChecked={p.is_active} className="h-4 w-4 accent-[#c8102e]" />
+                  <input type="checkbox" name="isActive" data-label="Active" defaultChecked={p.is_active} className="h-4 w-4 accent-[#c8102e]" />
                   Active
                 </label>
                 <SubmitButton variant="outline" className="h-9 px-3 text-xs" pendingLabel="...">
                   Save
                 </SubmitButton>
-              </form>
+              </ConfirmForm>
               {!setupError ? (
                 <div className="min-w-[240px]">
                   <ResetPasswordForm userId={p.id} name={p.full_name} />

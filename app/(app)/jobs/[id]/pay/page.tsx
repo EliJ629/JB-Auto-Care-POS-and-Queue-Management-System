@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { PaymentPanel } from "./payment-panel";
 import { Card, Notice, PageHeader } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
-import { asJobs, JOB_SELECT } from "@/lib/jobs";
+import { asJobs, JOB_SELECT, washerNames } from "@/lib/jobs";
 import { peso } from "@/lib/format";
 import { isTestMode } from "@/lib/paymongo";
 import { createClient } from "@/lib/supabase/server";
@@ -26,7 +26,7 @@ export default async function PayPage({ params }: PageProps<"/jobs/[id]/pay">) {
     <div className="mx-auto flex max-w-4xl flex-col gap-5">
       <PageHeader
         title="Payment"
-        subtitle={`${job.vehicle?.plate_number} · ${job.customer?.full_name} · washer ${job.staff?.full_name}`}
+        subtitle={`${job.vehicle?.plate_number} · ${job.customer?.full_name} · ${job.washers.length > 1 ? "washers" : "washer"} ${washerNames(job)}`}
         actions={
           <Link href="/home" className="text-sm font-semibold text-gray-700 hover:underline">
             Back to job board

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Card, PageHeader, Tabs } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
-import { asJobs, JOB_SELECT } from "@/lib/jobs";
+import { asJobs, JOB_SELECT, washerNames } from "@/lib/jobs";
 import { dateLabel, manilaHour, parsePeriod, periodRange, peso, timeLabel } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 
@@ -134,7 +134,7 @@ export default async function SalesPage({ searchParams }: PageProps<"/sales">) {
                   <td className="px-5 py-3 text-gray-600">{period === "today" ? timeLabel(j.done_at) : dateLabel(j.done_at)}</td>
                   <td className="px-3 py-3 font-bold">{j.vehicle?.plate_number}</td>
                   <td className="px-3 py-3">{j.items.map((i) => i.description).join(", ")}</td>
-                  <td className="px-3 py-3">{j.staff?.full_name}</td>
+                  <td className="px-3 py-3">{washerNames(j)}</td>
                   <td className={`px-3 py-3 font-bold ${j.payment_method === "gcash" ? "text-blue-700" : "text-green-700"}`}>
                     {j.payment_method === "gcash" ? "GCash" : "Cash"}
                   </td>

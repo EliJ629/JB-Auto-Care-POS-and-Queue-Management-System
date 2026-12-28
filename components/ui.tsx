@@ -30,12 +30,12 @@ export function PageHeader({
   actions?: ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-4">
-      <div>
-        <h1 className="text-2xl font-extrabold md:text-3xl">{title}</h1>
-        {subtitle ? <p className="mt-1 text-sm text-gray-600">{subtitle}</p> : null}
+    <div className="flex flex-wrap items-center justify-between gap-2 md:gap-4">
+      <div className="min-w-0">
+        <h1 className="text-xl font-extrabold leading-tight sm:text-2xl md:text-3xl">{title}</h1>
+        {subtitle ? <p className="mt-0.5 text-xs text-gray-600 sm:text-sm md:mt-1">{subtitle}</p> : null}
       </div>
-      {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+      {actions ? <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">{actions}</div> : null}
     </div>
   );
 }

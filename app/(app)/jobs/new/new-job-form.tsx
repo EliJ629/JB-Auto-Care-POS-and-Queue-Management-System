@@ -3,6 +3,8 @@
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { createJob, lookupPlate, type PlateMatch } from "./actions";
+import { LogoMark } from "@/components/logo";
+import { Modal } from "@/components/modal";
 import { Card, Field, Notice, buttonClass, inputClass } from "@/components/ui";
 import { dateLabel, peso, TIER_LABELS } from "@/lib/format";
 import { servicesFor, type Catalog, type SizeTier } from "@/lib/pricing";
@@ -32,7 +34,10 @@ export function NewJobForm({ catalog, washers }: { catalog: Catalog; washers: Wa
   const [vehicleTypeId, setVehicleTypeId] = useState(catalog.vehicleTypes[0]?.id ?? 0);
   const [tierOverride, setTierOverride] = useState<SizeTier | "">("");
   const [model, setModel] = useState("");
-  const [staffId, setStaffId] = useState(washers[0]?.id ?? "");
+  const [staffIds, setStaffIds] = useState<string[]>([]);
+  const [totalAmount, setTotalAmount] = useState("");
+  const [totalEdited, setTotalEdited] = useState(false);
+  const [review, setReview] = useState<"queue" | "start" | null>(null);
   const [selected, setSelected] = useState<Record<number, string>>({});
   const [customLines, setCustomLines] = useState<{ description: string; price: string }[]>([]);
   const [match, setMatch] = useState<PlateMatch | null>(null);
@@ -46,9 +51,20 @@ export function NewJobForm({ catalog, washers }: { catalog: Catalog; washers: Wa
   const lines = offered
     .filter((o) => selected[o.service.id] !== undefined)
     .map((o) => ({ serviceId: o.service.id, price: Number(selected[o.service.id]) }));
-  const total =
-    lines.reduce((sum, l) => sum + (Number.isFinite(l.price) ? l.price : 0), 0) +
-    customLines.reduce((sum, c) => sum + (Number(c.price) || 0), 0);
+  const servicesTotal =
+    Math.round(
+      (lines.reduce((sum, l) => sum + (Number.isFinite(l.price) ? l.price : 0), 0) +
+        customLines.reduce((sum, c) => sum + (Number(c.price) || 0), 0)) *
+        100,
+    ) / 100;
+  // The total follows the services until someone types a different amount.
+  const totalValue = totalEdited ? totalAmount : servicesTotal > 0 ? String(servicesTotal) : "";
+  const total = Number(totalValue) || 0;
+  const adjustment = Math.round((total - servicesTotal) * 100) / 100;
+
+  function toggleWasher(id: string) {
+    setStaffIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  }
 
   function changeVehicle(id: number) {
     setVehicleTypeId(id);
@@ -77,41 +93,55 @@ export function NewJobForm({ catalog, washers }: { catalog: Catalog; washers: Wa
     }
   }
 
-  function submit(action: "queue" | "start") {
-    setMessage(null);
-    const payload = {
+  function buildPayload(action: "queue" | "start") {
+    return {
       plate,
       customerName,
       contactNumber,
       vehicleTypeId,
       sizeTier: tierOverride || null,
       model,
-      staffId,
+      staffIds,
       lines,
       customLines: customLines.map((c) => ({ description: c.description, price: c.price })),
+      totalAmount: totalValue,
       action,
     };
+  }
 
+  // Step 1: check every field, then show the receipt to double-check.
+  function submit(action: "queue" | "start") {
+    setMessage(null);
     // Same rules as the server, checked here first for quick feedback.
-    const check = newJobSchema.safeParse(payload);
+    const check = newJobSchema.safeParse(buildPayload(action));
     if (!check.success) {
       setErrors(fieldErrors(check.error));
       setMessage("Check the highlighted fields.");
       return;
     }
     setErrors({});
+    setReview(action);
+  }
 
+  // Step 2: saved only after the receipt is confirmed.
+  function confirmSave() {
+    if (!review) return;
+    const payload = buildPayload(review);
     startTransition(async () => {
       const res = await createJob(payload);
       if (res.ok) {
         router.push("/home");
         router.refresh();
       } else {
+        setReview(null);
         setErrors(res.errors ?? {});
         setMessage(res.message ?? "Check the highlighted fields.");
       }
     });
   }
+
+  const chosenWashers = washers.filter((w) => staffIds.includes(w.id));
+  const pickedServices = offered.filter((o) => selected[o.service.id] !== undefined);
 
   const grouped = Object.entries(
     offered.reduce<Record<string, typeof offered>>((acc, o) => {
@@ -183,16 +213,26 @@ export function NewJobForm({ catalog, washers }: { catalog: Catalog; washers: Wa
               </select>
             </Field>
           ) : null}
-          <Field label="Assigned washer" htmlFor="staffId" error={errors.staffId}>
-            <select id="staffId" value={staffId} onChange={(e) => setStaffId(e.target.value)} className={inputClass}>
-              {washers.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.name}
-                </option>
-              ))}
-            </select>
-          </Field>
         </div>
+        <fieldset className="flex flex-col gap-2">
+          <legend className="mb-1.5 text-sm font-semibold text-gray-700">Assigned washers (pick one or more)</legend>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {washers.map((w) => {
+              const on = staffIds.includes(w.id);
+              return (
+                <label key={w.id} className={`flex h-11 cursor-pointer items-center gap-2.5 rounded-xl border px-3 text-sm font-semibold ${on ? "border-brand bg-red-50" : "border-gray-300 bg-white"}`}>
+                  <input type="checkbox" checked={on} onChange={() => toggleWasher(w.id)} className="h-5 w-5 accent-[#c8102e]" />
+                  {w.name}
+                </label>
+              );
+            })}
+          </div>
+          {errors.staffIds ? (
+            <p role="alert" className="text-xs font-semibold text-red-700">
+              {errors.staffIds}
+            </p>
+          ) : null}
+        </fieldset>
       </Card>
 
       <Card className="flex min-w-0 flex-[1_1_340px] flex-col gap-4 p-5">
@@ -282,9 +322,45 @@ export function NewJobForm({ catalog, washers }: { catalog: Catalog; washers: Wa
           ) : null}
         </fieldset>
 
-        <div className="flex items-baseline justify-between border-t border-gray-200 pt-4">
-          <span className="text-gray-600">Total, {lines.length + customLines.length} service{lines.length + customLines.length === 1 ? "" : "s"}</span>
-          <span className="text-3xl font-extrabold">{peso(total)}</span>
+        <div className="flex flex-col gap-3 border-t border-gray-200 pt-4">
+          <div className="flex items-baseline justify-between text-sm text-gray-600">
+            <span>
+              Services, {lines.length + customLines.length} item{lines.length + customLines.length === 1 ? "" : "s"}
+            </span>
+            <span className="font-semibold">{peso(servicesTotal)}</span>
+          </div>
+          <Field
+            label="Total amount (PHP)"
+            htmlFor="totalAmount"
+            error={errors.totalAmount}
+            hint={totalEdited ? undefined : "Follows the services. Type a different amount only for an agreed price."}
+          >
+            <input
+              id="totalAmount"
+              type="number"
+              inputMode="decimal"
+              min={1}
+              max={100000}
+              step="0.01"
+              value={totalValue}
+              onChange={(e) => {
+                setTotalEdited(true);
+                setTotalAmount(e.target.value);
+              }}
+              aria-invalid={Boolean(errors.totalAmount)}
+              className={`${inputClass} h-13 text-right text-2xl font-extrabold`}
+            />
+          </Field>
+          {totalEdited && adjustment !== 0 ? (
+            <div className="flex items-center justify-between rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">
+              <span>
+                {adjustment < 0 ? "Discount" : "Added"} of <b>{peso(Math.abs(adjustment))}</b> from the services total
+              </span>
+              <button type="button" onClick={() => setTotalEdited(false)} className="font-bold underline">
+                Use services total
+              </button>
+            </div>
+          ) : null}
         </div>
         {message ? <Notice tone="error">{message}</Notice> : null}
         <div className="flex gap-3">
@@ -292,10 +368,86 @@ export function NewJobForm({ catalog, washers }: { catalog: Catalog; washers: Wa
             Queue
           </button>
           <button type="button" disabled={pending} onClick={() => submit("start")} className={`${buttonClass("primary")} h-13 flex-1 text-base`}>
-            {pending ? "Saving..." : "Start now"}
+            Start now
           </button>
         </div>
       </Card>
+
+      <Modal open={review !== null} onClose={() => (pending ? undefined : setReview(null))} title="Check the details">
+        <div className="rounded-xl border border-dashed border-gray-400 bg-gray-50 p-4 font-mono text-sm">
+          <div className="flex flex-col items-center gap-1 border-b border-dashed border-gray-400 pb-3 text-center">
+            <LogoMark size={36} />
+            <div className="font-sans font-extrabold">JB AUTO CARE SERVICES</div>
+            <div className="text-xs text-gray-600">
+              {new Date().toLocaleString("en-PH", { timeZone: "Asia/Manila", dateStyle: "medium", timeStyle: "short" })}
+            </div>
+          </div>
+          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 border-b border-dashed border-gray-400 py-3">
+            <dt className="text-gray-600">Plate</dt>
+            <dd className="text-right font-bold">{plate.trim().toUpperCase()}</dd>
+            <dt className="text-gray-600">Customer</dt>
+            <dd className="text-right">{customerName.trim()}</dd>
+            {contactNumber.trim() ? (
+              <>
+                <dt className="text-gray-600">Contact</dt>
+                <dd className="text-right">{contactNumber.trim()}</dd>
+              </>
+            ) : null}
+            <dt className="text-gray-600">Vehicle</dt>
+            <dd className="text-right">
+              {[model.trim(), vehicleType?.name, tier ? TIER_LABELS[tier] : null].filter(Boolean).join(", ")}
+            </dd>
+            <dt className="text-gray-600">Washer{chosenWashers.length > 1 ? "s" : ""}</dt>
+            <dd className="text-right">{chosenWashers.map((w) => w.name).join(", ")}</dd>
+          </dl>
+          <ul className="flex flex-col gap-1 border-b border-dashed border-gray-400 py-3">
+            {pickedServices.map(({ service }) => (
+              <li key={service.id} className="flex justify-between gap-3">
+                <span>{service.name}</span>
+                <span>{peso(Number(selected[service.id]))}</span>
+              </li>
+            ))}
+            {customLines.map((c, i) => (
+              <li key={`c-${i}`} className="flex justify-between gap-3">
+                <span>{c.description.trim()} (custom)</span>
+                <span>{peso(Number(c.price))}</span>
+              </li>
+            ))}
+          </ul>
+          <div className="flex flex-col gap-1 pt-3">
+            {adjustment !== 0 ? (
+              <>
+                <div className="flex justify-between text-gray-600">
+                  <span>Services</span>
+                  <span>{peso(servicesTotal)}</span>
+                </div>
+                <div className="flex justify-between text-gray-600">
+                  <span>{adjustment < 0 ? "Discount" : "Adjustment"}</span>
+                  <span>
+                    {adjustment < 0 ? "-" : "+"}
+                    {peso(Math.abs(adjustment))}
+                  </span>
+                </div>
+              </>
+            ) : null}
+            <div className="flex justify-between text-lg font-extrabold">
+              <span>TOTAL</span>
+              <span>{peso(total)}</span>
+            </div>
+          </div>
+        </div>
+        <p className="text-sm text-gray-600">
+          {review === "start" ? "The car goes straight to On-going." : "The car goes to the Queue."} Is everything correct?
+        </p>
+        <div className="flex gap-2">
+          <button type="button" disabled={pending} onClick={() => setReview(null)} className={`${buttonClass("outline")} flex-1`}>
+            Edit
+          </button>
+          <button type="button" disabled={pending} onClick={confirmSave} className={`${buttonClass(review === "start" ? "primary" : "dark")} flex-1`}>
+            {pending ? "Saving..." : review === "start" ? "Confirm and start" : "Confirm and queue"}
+          </button>
+        </div>
+      </Modal>
     </form>
   );
 }

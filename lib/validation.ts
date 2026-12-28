@@ -64,9 +64,14 @@ export const newJobSchema = z
     vehicleTypeId: z.number().int().positive("Choose a vehicle type"),
     sizeTier: sizeTier.nullable(),
     model: trimmed(60).transform((v) => (v === "" ? null : v)),
-    staffId: z.string().uuid("Choose a washer"),
+    staffIds: z
+      .array(z.string().uuid())
+      .min(1, "Choose at least one washer")
+      .max(10, "Choose 10 washers or fewer")
+      .refine((ids) => new Set(ids).size === ids.length, "A washer is listed twice"),
     lines: z.array(jobLineSchema).max(20),
     customLines: z.array(customLineSchema).max(10),
+    totalAmount: money.refine((v) => v > 0, "Total amount must be above zero"),
     action: z.enum(["queue", "start"]),
   })
   .refine((v) => v.lines.length + v.customLines.length > 0, {
@@ -104,16 +109,41 @@ export const newPasswordSchema = z
   .refine((v) => v.newPassword === v.confirmPassword, {
     message: "Passwords don't match",
     path: ["confirmPassword"],
+  })
+  .refine((v) => v.newPassword !== v.currentPassword, {
+    message: "Use a password different from your current one",
+    path: ["newPassword"],
   });
+
+// The code emailed to the user before a password change (6 to 10 digits).
+export const emailCodeSchema = z
+  .string()
+  .trim()
+  .regex(/^\d{6,10}$/, "Enter the code from your email");
+
+// Commission: optional, a whole number from 1 to 100 (at most 3 digits).
+export const commissionRate = z
+  .string()
+  .trim()
+  .refine((v) => v === "" || /^\d{1,3}$/.test(v), "Use a whole number, up to 3 digits")
+  .transform((v) => (v === "" ? null : Number(v)))
+  .refine((v) => v === null || v !== 0, "Commission can't be 0%. Leave it empty for no commission")
+  .refine((v) => v === null || v <= 100, "Commission can't be more than 100%");
+
+// Custom date range for histories, as YYYY-MM-DD.
+export const dateRangeSchema = z
+  .object({
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  })
+  .refine((v) => !Number.isNaN(Date.parse(v.from)) && !Number.isNaN(Date.parse(v.to)), "Invalid date")
+  .refine((v) => v.from <= v.to, "The start date must be on or before the end date")
+  .refine((v) => (Date.parse(v.to) - Date.parse(v.from)) / 86400000 <= 366, "Choose a range of one year or less");
 
 export const staffSchema = z.object({
   fullName: personName,
   phone: optionalPhMobile,
-  commissionRate: z
-    .string()
-    .trim()
-    .transform((v) => (v === "" ? null : Number(v)))
-    .pipe(z.number().min(0).max(100).nullable()),
+  commissionRate,
 });
 
 export const accountSchema = z.object({

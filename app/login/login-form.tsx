@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import { login } from "./actions";
+import { PasswordInput } from "@/components/password-input";
 import { Field, Notice, inputClass } from "@/components/ui";
 import { SubmitButton } from "@/components/submit-button";
 import type { ActionResult } from "@/lib/validation";
@@ -13,10 +14,10 @@ export function LoginForm({ notice }: { notice?: string }) {
   const errors = state.errors ?? {};
 
   return (
-    <form action={action} className="flex w-full max-w-md flex-col gap-5" noValidate>
+    <form action={action} className="flex w-full max-w-md flex-col gap-3.5 md:gap-5" noValidate>
       <div>
-        <h1 className="text-3xl font-extrabold tracking-tight">Sign in to start your shift</h1>
-        <p className="mt-2 text-[15px] text-gray-600">
+        <h1 className="text-2xl font-extrabold tracking-tight md:text-3xl">Sign in to start your shift</h1>
+        <p className="mt-1 text-sm text-gray-600 md:mt-2 md:text-[15px]">
           Every job and payment until you sign out is recorded under your name.
         </p>
       </div>
@@ -36,10 +37,9 @@ export function LoginForm({ notice }: { notice?: string }) {
         />
       </Field>
       <Field label="Password" htmlFor="password" error={errors.password}>
-        <input
+        <PasswordInput
           id="password"
           name="password"
-          type="password"
           autoComplete="current-password"
           required
           minLength={8}
@@ -51,7 +51,7 @@ export function LoginForm({ notice }: { notice?: string }) {
         label="Opening cash in drawer (PHP)"
         htmlFor="openingFloat"
         error={errors.openingFloat}
-        hint="Only used when you start a new shift."
+        hint="Only used when you start a new shift"
       >
         <input
           id="openingFloat"
@@ -66,10 +66,10 @@ export function LoginForm({ notice }: { notice?: string }) {
         />
       </Field>
 
-      <SubmitButton className="h-13 text-base" pendingLabel="Signing in...">
+      <SubmitButton className="h-12 text-base md:h-13" pendingLabel="Signing in...">
         Sign in and go on duty
       </SubmitButton>
-      <p className="text-center text-sm text-gray-600">Forgot your password? Ask the Admin to reset it.</p>
+      <p className="text-center text-xs text-gray-600 md:text-sm">Forgot your password? Ask the Admin to reset it.</p>
     </form>
   );
 }

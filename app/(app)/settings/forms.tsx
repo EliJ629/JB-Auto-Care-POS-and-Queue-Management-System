@@ -1,66 +1,158 @@
 "use client";
 
-import { useActionState } from "react";
-import { changePassword, closeShift, saveDuty } from "./actions";
-import { Field, Notice, inputClass } from "@/components/ui";
+import { useActionState, useState, useTransition } from "react";
+import { confirmPasswordChange, requestPasswordCode, saveDuty } from "./actions";
+import { ConfirmForm } from "@/components/confirm-form";
+import { PasswordInput } from "@/components/password-input";
 import { SubmitButton } from "@/components/submit-button";
-import { peso } from "@/lib/format";
-import type { ActionResult } from "@/lib/validation";
+import { Field, Notice, buttonClass, inputClass } from "@/components/ui";
+import { fieldErrors, newPasswordSchema, type ActionResult } from "@/lib/validation";
 
 const initial: ActionResult = { ok: false };
 
 export function DutyForm({ staff, onDuty }: { staff: { id: string; full_name: string }[]; onDuty: string[] }) {
   const [state, action] = useActionState(saveDuty, initial);
   return (
-    <form action={action} className="flex flex-col">
+    <ConfirmForm action={action} confirmTitle="Save washers on duty?" className="flex flex-col">
       {staff.length === 0 ? <p className="py-4 text-sm text-gray-600">No washers yet. The Admin adds them under Staff.</p> : null}
       {staff.map((s) => (
         <label key={s.id} className="flex h-12 items-center justify-between border-t border-gray-100 text-[15px] font-semibold">
           {s.full_name}
-          <input type="checkbox" name="staff" value={s.id} defaultChecked={onDuty.includes(s.id)} className="h-5 w-5 accent-[#c8102e]" />
+          <input
+            type="checkbox"
+            name="staff"
+            value={s.id}
+            data-label={`${s.full_name} on duty`}
+            defaultChecked={onDuty.includes(s.id)}
+            className="h-5 w-5 accent-[#c8102e]"
+          />
         </label>
       ))}
       {state.message ? <Notice tone={state.ok ? "success" : "error"}>{state.message}</Notice> : null}
-      <SubmitButton variant="dark" className="mt-3">Save washers on duty</SubmitButton>
-    </form>
+      <SubmitButton variant="dark" className="mt-3">
+        Save washers on duty
+      </SubmitButton>
+    </ConfirmForm>
   );
 }
 
-export function PasswordForm() {
-  const [state, action] = useActionState(changePassword, initial);
-  const errors = state.errors ?? {};
+// Step 1: current and new password, then "Send code". Step 2: code from email.
+export function PasswordForm({ email }: { email: string }) {
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [code, setCode] = useState("");
+  const [step, setStep] = useState<"details" | "code" | "done">("details");
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [message, setMessage] = useState<{ tone: "success" | "error" | "info"; text: string } | null>(null);
+  const [pending, startTransition] = useTransition();
+
+  function sendCode() {
+    setMessage(null);
+    const values = { currentPassword, newPassword, confirmPassword };
+    const check = newPasswordSchema.safeParse(values);
+    if (!check.success) {
+      setErrors(fieldErrors(check.error));
+      return;
+    }
+    setErrors({});
+    startTransition(async () => {
+      const res = await requestPasswordCode(values);
+      setErrors(res.errors ?? {});
+      if (res.ok) {
+        setStep("code");
+        setMessage({ tone: "info", text: res.message ?? "Code sent." });
+      } else if (res.message) {
+        setMessage({ tone: "error", text: res.message });
+      }
+    });
+  }
+
+  function confirm() {
+    setMessage(null);
+    startTransition(async () => {
+      const res = await confirmPasswordChange({ currentPassword, newPassword, confirmPassword, code });
+      setErrors(res.errors ?? {});
+      if (res.ok) {
+        setStep("done");
+        setCurrentPassword("");
+        setNewPassword("");
+        setConfirmPassword("");
+        setCode("");
+        setMessage({ tone: "success", text: res.message ?? "Password changed." });
+      } else if (res.message) {
+        setMessage({ tone: "error", text: res.message });
+      }
+    });
+  }
+
+  if (step === "done") {
+    return (
+      <div className="flex flex-col gap-3">
+        <Notice tone="success">{message?.text ?? "Password changed."}</Notice>
+        <button type="button" onClick={() => { setStep("details"); setMessage(null); }} className={buttonClass("outline")}>
+          Change it again
+        </button>
+      </div>
+    );
+  }
+
   return (
-    <form action={action} className="flex flex-col gap-3">
+    <form
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (step === "details") sendCode();
+        else confirm();
+      }}
+      className="flex flex-col gap-3"
+    >
+      <p className="text-sm text-gray-600">A code will be sent to {email} to confirm the change.</p>
       <Field label="Current password" htmlFor="currentPassword" error={errors.currentPassword}>
-        <input id="currentPassword" name="currentPassword" type="password" autoComplete="current-password" className={inputClass} />
+        <PasswordInput id="currentPassword" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} disabled={step === "code"} autoComplete="current-password" className={inputClass} />
       </Field>
       <Field label="New password" htmlFor="newPassword" error={errors.newPassword} hint="At least 10 characters, with a letter and a number">
-        <input id="newPassword" name="newPassword" type="password" autoComplete="new-password" minLength={10} className={inputClass} />
+        <PasswordInput id="newPassword" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} disabled={step === "code"} autoComplete="new-password" className={inputClass} />
       </Field>
       <Field label="Confirm new password" htmlFor="confirmPassword" error={errors.confirmPassword}>
-        <input id="confirmPassword" name="confirmPassword" type="password" autoComplete="new-password" className={inputClass} />
+        <PasswordInput id="confirmPassword" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} disabled={step === "code"} autoComplete="new-password" className={inputClass} />
       </Field>
-      {state.message ? <Notice tone={state.ok ? "success" : "error"}>{state.message}</Notice> : null}
-      <SubmitButton variant="outline">Change password</SubmitButton>
-    </form>
-  );
-}
 
-export function CloseShiftForm({ expected }: { expected: number | null }) {
-  const [state, action] = useActionState(closeShift, initial);
-  const errors = state.errors ?? {};
-  return (
-    <form action={action} className="flex flex-col gap-3">
-      {expected !== null ? (
-        <p className="text-sm text-gray-600">
-          Expected cash in drawer: <b className="text-gray-900">{peso(expected)}</b>
-        </p>
+      {step === "code" ? (
+        <Field label="Code from your email" htmlFor="code" error={errors.code}>
+          <input
+            id="code"
+            value={code}
+            onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 10))}
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            className={`${inputClass} text-center text-xl font-bold tracking-[0.4em]`}
+            placeholder="123456"
+          />
+        </Field>
       ) : null}
-      <Field label="Cash counted in drawer (PHP)" htmlFor="cashCounted" error={errors.cashCounted}>
-        <input id="cashCounted" name="cashCounted" type="number" inputMode="decimal" min={0} max={100000} step="0.01" required className={inputClass} />
-      </Field>
-      {state.message ? <Notice tone="error">{state.message}</Notice> : null}
-      <SubmitButton variant="primary" pendingLabel="Closing...">Close shift and sign out</SubmitButton>
+
+      {message ? <Notice tone={message.tone}>{message.text}</Notice> : null}
+
+      {step === "details" ? (
+        <button type="submit" disabled={pending} className={buttonClass("outline")}>
+          {pending ? "Sending code..." : "Send code to my email"}
+        </button>
+      ) : (
+        <div className="flex flex-col gap-2">
+          <button type="submit" disabled={pending} className={buttonClass("dark")}>
+            {pending ? "Checking..." : "Confirm and change password"}
+          </button>
+          <div className="flex justify-between text-sm">
+            <button type="button" disabled={pending} onClick={() => { setStep("details"); setCode(""); setMessage(null); }} className="font-semibold text-gray-700 hover:underline">
+              Edit passwords
+            </button>
+            <button type="button" disabled={pending} onClick={sendCode} className="font-semibold text-brand hover:underline">
+              Send a new code
+            </button>
+          </div>
+        </div>
+      )}
     </form>
   );
 }

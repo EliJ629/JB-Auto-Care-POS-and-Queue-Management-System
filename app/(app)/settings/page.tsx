@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CloseShiftForm, DutyForm, PasswordForm } from "./forms";
+import { DutyForm, PasswordForm } from "./forms";
 import { Badge, Card, PageHeader } from "@/components/ui";
-import { logout } from "@/app/login/actions";
 import { getCurrentUser } from "@/lib/auth";
 import { manilaToday } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
@@ -25,15 +24,6 @@ export default async function SettingsPage() {
     supabase.from("staff_duty").select("staff_id").eq("duty_date", manilaToday()),
   ]);
 
-  let expected: number | null = null;
-  if (user.shiftId) {
-    const [{ data: shift }, { data: cash }] = await Promise.all([
-      supabase.from("shifts").select("opening_float").eq("id", user.shiftId).single(),
-      supabase.from("payments").select("amount").eq("shift_id", user.shiftId).eq("method", "cash").eq("status", "paid"),
-    ]);
-    expected = Number(shift?.opening_float ?? 0) + (cash ?? []).reduce((s, p) => s + Number(p.amount), 0);
-  }
-
   return (
     <div className="flex flex-col gap-5">
       <PageHeader title="Settings" subtitle={`${user.fullName} · ${user.role === "admin" ? "Admin" : "Manager"}`} />
@@ -49,18 +39,8 @@ export default async function SettingsPage() {
 
         <div className="flex min-w-0 flex-[1_1_320px] flex-col gap-4">
           <Card className="flex flex-col gap-3 p-5">
-            <h2 className="font-bold">End of shift</h2>
-            {user.shiftId ? (
-              <CloseShiftForm expected={expected} />
-            ) : (
-              <form action={logout}>
-                <button type="submit" className="h-11 w-full rounded-xl bg-brand text-sm font-bold text-white">Sign out</button>
-              </form>
-            )}
-          </Card>
-          <Card className="flex flex-col gap-3 p-5">
             <h2 className="font-bold">My password</h2>
-            <PasswordForm />
+            <PasswordForm email={user.email} />
           </Card>
           {user.role === "admin" ? (
             <Card className="p-5">

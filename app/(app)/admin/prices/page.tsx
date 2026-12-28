@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { updatePrice, updateVehicleTier } from "../actions";
+import { ConfirmForm } from "@/components/confirm-form";
 import { Card, Notice, PageHeader } from "@/components/ui";
 import { SubmitButton } from "@/components/submit-button";
 import { loadCatalog } from "@/lib/catalog";
@@ -44,13 +45,13 @@ export default async function PricesPage({ searchParams }: PageProps<"/admin/pri
           {catalog.vehicleTypes
             .filter((t) => t.category === "car")
             .map((t) => (
-              <form key={t.id} action={updateVehicleTier} className="flex items-center gap-2 rounded-xl border border-gray-200 p-2.5">
+              <ConfirmForm key={t.id} action={updateVehicleTier} confirmTitle={`Change the size tier of ${t.name}?`} className="flex items-center gap-2 rounded-xl border border-gray-200 p-2.5">
                 <input type="hidden" name="vehicleTypeId" value={t.id} />
                 <label htmlFor={`tier-${t.id}`} className="flex-1 text-sm font-semibold">
                   {t.name}
                   <span className="block text-xs font-normal text-gray-600">{t.examples}</span>
                 </label>
-                <select id={`tier-${t.id}`} name="tier" defaultValue={t.size_tier ?? ""} className="h-9 rounded-lg border border-gray-300 px-2 text-sm">
+                <select id={`tier-${t.id}`} name="tier" data-label={`${t.name} size tier`} defaultValue={t.size_tier ?? ""} className="h-9 rounded-lg border border-gray-300 px-2 text-sm">
                   <option value="">None</option>
                   {Object.entries(TIER_LABELS).map(([v, l]) => (
                     <option key={v} value={v}>
@@ -61,7 +62,7 @@ export default async function PricesPage({ searchParams }: PageProps<"/admin/pri
                 <SubmitButton variant="outline" className="h-9 px-3 text-xs" pendingLabel="...">
                   Save
                 </SubmitButton>
-              </form>
+              </ConfirmForm>
             ))}
         </div>
       </Card>
@@ -72,7 +73,7 @@ export default async function PricesPage({ searchParams }: PageProps<"/admin/pri
           {service.includes ? <p className="text-sm text-gray-600">{service.includes}</p> : null}
           <div className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-2.5">
             {prices.map((p) => (
-              <form key={p.id} action={updatePrice} className="flex items-center gap-2 rounded-xl border border-gray-200 p-2.5">
+              <ConfirmForm key={p.id} action={updatePrice} confirmTitle="Change this price?" className="flex items-center gap-2 rounded-xl border border-gray-200 p-2.5">
                 <input type="hidden" name="priceId" value={p.id} />
                 <label htmlFor={`price-${p.id}`} className="flex-1 text-sm font-semibold">
                   {p.appliesTo}
@@ -81,6 +82,7 @@ export default async function PricesPage({ searchParams }: PageProps<"/admin/pri
                 <input
                   id={`price-${p.id}`}
                   name="price"
+                  data-label={`${service.name}, ${p.appliesTo} (PHP)`}
                   type="number"
                   inputMode="decimal"
                   min={0}
@@ -93,7 +95,7 @@ export default async function PricesPage({ searchParams }: PageProps<"/admin/pri
                 <SubmitButton variant="outline" className="h-9 px-3 text-xs" pendingLabel="...">
                   Save
                 </SubmitButton>
-              </form>
+              </ConfirmForm>
             ))}
           </div>
         </Card>

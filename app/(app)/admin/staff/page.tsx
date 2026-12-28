@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { updateStaff } from "../actions";
 import { AddStaffForm } from "../forms";
+import { CommissionInput } from "../commission-input";
+import { ConfirmForm } from "@/components/confirm-form";
 import { Card, Notice, PageHeader } from "@/components/ui";
 import { SubmitButton } from "@/components/submit-button";
 import { createClient } from "@/lib/supabase/server";
@@ -32,26 +34,26 @@ export default async function StaffPage({ searchParams }: PageProps<"/admin/staf
         <div className="flex flex-col gap-2.5">
           {(staff ?? []).length === 0 ? <p className="text-sm text-gray-600">No washers yet.</p> : null}
           {(staff ?? []).map((s) => (
-            <form key={s.id} action={updateStaff} className="grid grid-cols-1 items-end gap-2 rounded-xl border border-gray-200 p-3 sm:grid-cols-[2fr_1.4fr_1fr_auto_auto]">
+            <ConfirmForm key={s.id} action={updateStaff} confirmTitle={`Save changes to ${s.full_name}?`} className="grid grid-cols-1 items-end gap-2 rounded-xl border border-gray-200 p-3 sm:grid-cols-[2fr_1.4fr_1fr_auto_auto]">
               <input type="hidden" name="id" value={s.id} />
               <label className="flex flex-col gap-1 text-xs font-semibold text-gray-700">
                 Name
-                <input name="fullName" defaultValue={s.full_name} maxLength={80} required className="h-10 rounded-lg border border-gray-300 px-2 text-sm font-semibold text-gray-900" />
+                <input name="fullName" data-label="Name" defaultValue={s.full_name} maxLength={80} required className="h-10 rounded-lg border border-gray-300 px-2 text-sm font-semibold text-gray-900" />
               </label>
               <label className="flex flex-col gap-1 text-xs font-semibold text-gray-700">
                 Mobile
-                <input name="phone" defaultValue={s.phone ?? ""} inputMode="tel" maxLength={13} className="h-10 rounded-lg border border-gray-300 px-2 text-sm text-gray-900" />
+                <input name="phone" data-label="Mobile" defaultValue={s.phone ?? ""} inputMode="tel" maxLength={13} className="h-10 rounded-lg border border-gray-300 px-2 text-sm text-gray-900" />
               </label>
               <label className="flex flex-col gap-1 text-xs font-semibold text-gray-700">
                 Commission %
-                <input name="commissionRate" type="number" min={0} max={100} step="0.5" defaultValue={s.commission_rate ?? ""} className="h-10 rounded-lg border border-gray-300 px-2 text-sm text-gray-900" />
+                <CommissionInput name="commissionRate" data-label="Commission %" defaultValue={s.commission_rate === null ? "" : String(Math.round(Number(s.commission_rate)))} className="h-10 rounded-lg border border-gray-300 px-2 text-sm text-gray-900" />
               </label>
               <label className="flex h-10 items-center gap-2 text-sm font-semibold">
-                <input type="checkbox" name="isActive" defaultChecked={s.is_active} className="h-5 w-5 accent-[#c8102e]" />
+                <input type="checkbox" name="isActive" data-label="Active" defaultChecked={s.is_active} className="h-5 w-5 accent-[#c8102e]" />
                 Active
               </label>
               <SubmitButton variant="outline" className="h-10">Save</SubmitButton>
-            </form>
+            </ConfirmForm>
           ))}
         </div>
       </Card>

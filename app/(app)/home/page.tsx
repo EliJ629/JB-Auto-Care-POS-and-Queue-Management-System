@@ -4,7 +4,7 @@ import { JobActions } from "./job-actions";
 import { LiveRefresh } from "@/components/live-refresh";
 import { Badge, Card, Notice, PageHeader, buttonClass } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
-import { asJobs, JOB_SELECT, washersOnDuty, type JobRow } from "@/lib/jobs";
+import { asJobs, JOB_SELECT, washerNames, washersOnDuty, type JobRow } from "@/lib/jobs";
 import { manilaToday, minutesSince, peso, periodRange, timeLabel } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 
@@ -48,7 +48,7 @@ export default async function HomePage() {
             <Stat label="Est. wait, new car" value={waitMinutes === 0 ? "None" : `${waitMinutes} min`} />
             <Stat label="Washers on duty" value={String(washers.length)} />
             <Stat label="Sales today" value={peso(salesToday)} />
-            <Link href="/jobs/new" className={`${buttonClass("primary")} h-12 px-5 text-[15px]`}>
+            <Link href="/jobs/new" className={`${buttonClass("primary")} h-12 w-full px-5 text-[15px] sm:w-auto`}>
               + New job
             </Link>
           </>
@@ -80,7 +80,7 @@ export default async function HomePage() {
                 <div>
                   <div className="font-extrabold tracking-wide">{job.vehicle?.plate_number}</div>
                   <div className="text-sm text-gray-600">
-                    {job.vehicle?.model ?? job.vehicle_type?.name} · {job.staff?.full_name} · {timeLabel(job.done_at)}
+                    {job.vehicle?.model ?? job.vehicle_type?.name} · {washerNames(job)} · {timeLabel(job.done_at)}
                   </div>
                 </div>
                 <div className="text-right">
@@ -105,9 +105,9 @@ export default async function HomePage() {
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <Card className="px-4 py-2">
-      <div className="text-xs text-gray-600">{label}</div>
-      <div className="text-lg font-extrabold">{value}</div>
+    <Card className="min-w-0 flex-1 px-2.5 py-1.5 sm:flex-none sm:px-4 sm:py-2">
+      <div className="truncate text-[11px] text-gray-600 sm:text-xs">{label}</div>
+      <div className="truncate text-base font-extrabold sm:text-lg">{value}</div>
     </Card>
   );
 }
@@ -137,7 +137,7 @@ function ActiveCard({ job }: { job: JobRow }) {
       <div className="flex items-center justify-between gap-2">
         <span className="text-lg font-extrabold tracking-wider">{job.vehicle?.plate_number}</span>
         <Badge tone={queued ? "amber" : "blue"}>
-          {queued ? `waiting ${minutes} min` : `${job.staff?.full_name?.split(" ")[0]} · ${minutes} min`}
+          {queued ? `waiting ${minutes} min` : `${washerNames(job, true)} · ${minutes} min`}
         </Badge>
       </div>
       <div className="text-sm text-gray-600">
@@ -146,7 +146,7 @@ function ActiveCard({ job }: { job: JobRow }) {
       <div className="text-sm">
         {job.items.map((i) => i.description).join(" + ")} · <b>{peso(job.total)}</b>
       </div>
-      <JobActions jobId={job.id} status={queued ? "queued" : "ongoing"} />
+      <JobActions jobId={job.id} plate={job.vehicle?.plate_number ?? "this car"} status={queued ? "queued" : "ongoing"} />
     </article>
   );
 }
