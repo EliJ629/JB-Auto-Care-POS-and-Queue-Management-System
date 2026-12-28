@@ -17,3 +17,9 @@ body {
   outline: 2px solid #1d4ed8;
   outline-offset: 2px;
 }
+
+/* Microsoft Edge adds its own eye to password fields; the app has its own. */
+input::-ms-reveal,
+input::-ms-clear {
+  display: none;
+}

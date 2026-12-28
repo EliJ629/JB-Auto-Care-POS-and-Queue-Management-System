@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 // Small shared building blocks so every screen looks the same.
 
 export const inputClass =
-  "h-11 w-full rounded-xl border border-gray-300 bg-white px-3 text-[15px] outline-none focus:border-gray-900 disabled:bg-gray-100";
+  "h-11 w-full rounded-xl border border-gray-300 bg-white px-3 text-[15px] outline-none focus:border-gray-900 disabled:bg-gray-100 aria-[invalid=true]:border-red-600 aria-[invalid=true]:bg-red-50/40";
 
 export function buttonClass(variant: "primary" | "dark" | "outline" | "blue" | "green" | "ghost" = "primary") {
   const base =

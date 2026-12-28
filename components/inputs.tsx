@@ -16,17 +16,17 @@ function filtered(clean: (v: string) => string) {
 }
 
 export function MoneyInput(props: Props) {
-  return <input {...props} type="text" inputMode="decimal" autoComplete="off" onInput={filtered(cleanMoney)} />;
+  return <input type="text" inputMode="decimal" autoComplete="off" {...props} onInput={filtered(cleanMoney)} />;
 }
 
 export function NameInput(props: Props) {
-  return <input {...props} type="text" autoComplete="off" maxLength={80} onInput={filtered(cleanName)} />;
+  return <input type="text" autoComplete="off" maxLength={80} {...props} onInput={filtered(cleanName)} />;
 }
 
 export function PhoneInput(props: Props) {
-  return <input {...props} type="text" inputMode="tel" autoComplete="off" maxLength={13} placeholder={props.placeholder ?? "09XXXXXXXXX"} onInput={filtered(cleanPhone)} />;
+  return <input type="text" inputMode="tel" autoComplete="off" maxLength={13} placeholder="09XXXXXXXXX" {...props} onInput={filtered(cleanPhone)} />;
 }
 
 export function EmailInput(props: Props) {
-  return <input {...props} type="email" inputMode="email" autoComplete="off" maxLength={254} onInput={filtered(cleanEmail)} />;
+  return <input type="email" inputMode="email" autoComplete="off" maxLength={254} {...props} onInput={filtered(cleanEmail)} />;
 }

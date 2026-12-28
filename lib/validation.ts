@@ -71,9 +71,17 @@ export const sizeTier = z.enum(["small", "medium", "large", "xl", "van"]);
 
 export const emailSchema = z.string().trim().toLowerCase().max(254, "Email is too long").email("Enter a valid email address");
 
+// Sign-in messages. A wrong or short password gets the same answer as a wrong
+// email (see app/login/actions.ts), so the form never hints which part was right.
 export const loginSchema = z.object({
-  email: emailSchema,
-  password: z.string().min(8, "Password has at least 8 characters").max(72),
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .min(1, "Enter your email address.")
+    .max(254, "That email is too long.")
+    .email("That doesn't look like an email address. Example: juan@gmail.com"),
+  password: z.string().min(1, "Enter your password.").max(72, "That password is too long."),
   openingFloat: money,
 });
 
@@ -201,4 +209,6 @@ export interface ActionResult {
   ok: boolean;
   message?: string;
   errors?: Record<string, string>;
+  // Values to put back in the form after a failed try (never passwords).
+  values?: Record<string, string>;
 }
