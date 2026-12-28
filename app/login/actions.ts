@@ -20,10 +20,18 @@ export async function login(_prev: ActionResult, formData: FormData): Promise<Ac
     password: parsed.data.password,
   });
 
-  // Same message for a wrong email or a wrong password, so the form doesn't
-  // reveal which accounts exist.
   if (error || !data.user) {
-    return { ok: false, message: "Email or password is incorrect." };
+    // Shows the real cause in the server logs (Vercel: Logs tab).
+    console.error("Sign-in failed:", error?.code, error?.status, error?.message);
+    // Same message for a wrong email or a wrong password, so the form doesn't
+    // reveal which accounts exist.
+    if (error?.code === "invalid_credentials") {
+      return { ok: false, message: "Email or password is incorrect." };
+    }
+    if (error?.code === "email_not_confirmed") {
+      return { ok: false, message: "This account isn't confirmed yet. Confirm it in Supabase under Authentication, Users." };
+    }
+    return { ok: false, message: "Can't reach the sign-in service. Check the Supabase URL and key settings." };
   }
 
   const { data: profile } = await supabase
