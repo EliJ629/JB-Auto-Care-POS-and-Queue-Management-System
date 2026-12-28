@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/auth";
 import { loadCatalog } from "@/lib/catalog";
+import { plateProblem, type VehicleCategory } from "@/lib/plates";
 import { manilaToday } from "@/lib/format";
 import { busyWasherIds, washersOnDuty } from "@/lib/jobs";
 import { listPrice, type SizeTier } from "@/lib/pricing";
@@ -81,6 +82,9 @@ export async function createJob(input: unknown): Promise<ActionResult> {
   const catalog = await loadCatalog(supabase);
   const type = catalog.vehicleTypes.find((t) => t.id === job.vehicleTypeId);
   if (!type) return { ok: false, errors: { vehicleTypeId: "Choose a vehicle type" } };
+  // The plate must have the format of the chosen vehicle type (car or motorcycle).
+  const plateIssue = plateProblem(job.plate, type.category as VehicleCategory);
+  if (plateIssue) return { ok: false, errors: { plate: plateIssue } };
   const tier = (job.sizeTier ?? type.size_tier) as SizeTier | null;
 
   const seen = new Set<number>();

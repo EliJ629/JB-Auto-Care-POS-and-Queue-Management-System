@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { createJob, lookupPlate, type PlateMatch } from "./actions";
 import { cleanMoney, cleanModel, cleanName, cleanPhone, cleanPlate, cleanText } from "@/lib/sanitize";
@@ -10,6 +10,8 @@ import { Card, Field, Notice, buttonClass, inputClass } from "@/components/ui";
 import { dateLabel, peso, TIER_LABELS } from "@/lib/format";
 import { servicesFor, type Catalog, type SizeTier } from "@/lib/pricing";
 import { fieldErrors, newJobSchema } from "@/lib/validation";
+import { phoneProblem } from "@/lib/phone";
+import { canonicalPlate, PLATE_EXAMPLE, plateProblem } from "@/lib/plates";
 
 interface Washer {
   id: string;
@@ -46,6 +48,9 @@ export function NewJobForm({ catalog, washers, busyIds }: { catalog: Catalog; wa
   const [message, setMessage] = useState<string | null>(null);
 
   const vehicleType = catalog.vehicleTypes.find((t) => t.id === vehicleTypeId);
+  const [plateTouched, setPlateTouched] = useState(false);
+  const [phoneTouched, setPhoneTouched] = useState(false);
+  const lookupSeq = useRef(0);
   const tier: SizeTier | null = tierOverride || vehicleType?.size_tier || null;
   const offered = useMemo(() => servicesFor(catalog, vehicleTypeId, tier), [catalog, vehicleTypeId, tier]);
 
@@ -89,17 +94,17 @@ export function NewJobForm({ catalog, washers, busyIds }: { catalog: Catalog; wa
     });
   }
 
-  async function onPlateBlur() {
-    if (plate.trim().length < 3) {
-      setMatch(null);
-      return;
-    }
+  // Looks the plate up. A returning car fills in the customer, contact,
+  // vehicle type and model by itself.
+  async function runLookup(value: string) {
+    const seq = ++lookupSeq.current;
     let found: PlateMatch | null;
     try {
-      found = await lookupPlate(plate);
+      found = await lookupPlate(value);
     } catch {
       return; // lookup is a convenience; the server checks the plate again on save
     }
+    if (seq !== lookupSeq.current) return; // a newer plate was typed meanwhile
     setMatch(found);
     if (found?.openJob) {
       setErrors((prev) => ({
@@ -121,6 +126,28 @@ export function NewJobForm({ catalog, washers, busyIds }: { catalog: Catalog; wa
     }
   }
 
+  // Look up automatically once a full plate is typed (no need to tap away).
+  useEffect(() => {
+    const p = canonicalPlate(plate);
+    if (p.length < 5 || !/\d/.test(p)) {
+      lookupSeq.current++; // ignore any lookup still running for an older plate
+      return;
+    }
+    const t = setTimeout(() => runLookup(p), 450);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [plate]);
+
+  function onPlateBlur() {
+    setPlateTouched(true);
+  }
+
+  // Live checks shown under the fields.
+  const plateFull = canonicalPlate(plate).length >= 5;
+  const plateFormatIssue = vehicleType && (plateTouched || plateFull) && plate ? plateProblem(plate, vehicleType.category) : null;
+  const phoneIssue = phoneTouched || contactNumber.length >= 11 ? phoneProblem(contactNumber) : null;
+
+
   function buildPayload(action: "queue" | "start") {
     return {
       plate,
@@ -140,6 +167,14 @@ export function NewJobForm({ catalog, washers, busyIds }: { catalog: Catalog; wa
   // Step 1: check every field, then show the receipt to double-check.
   function submit(action: "queue" | "start") {
     setMessage(null);
+    setPlateTouched(true);
+    setPhoneTouched(true);
+    const formatIssue = vehicleType ? plateProblem(plate, vehicleType.category) : null;
+    if (formatIssue) {
+      setErrors((prev) => ({ ...prev, plate: formatIssue }));
+      setMessage("Check the plate number.");
+      return;
+    }
     if (plateOnBoard) {
       setMessage("This car is already on the job board.");
       return;
@@ -197,18 +232,30 @@ export function NewJobForm({ catalog, washers, busyIds }: { catalog: Catalog; wa
     >
       <Card className="flex min-w-0 flex-[1_1_340px] flex-col gap-4 p-5">
         <h2 className="font-bold">Customer and vehicle</h2>
-        <Field label="Plate number" htmlFor="plate" error={errors.plate}>
+        <Field
+          label="Plate number"
+          htmlFor="plate"
+          error={errors.plate ?? plateFormatIssue ?? undefined}
+          hint={vehicleType ? `${vehicleType.category === "motorcycle" ? "Motorcycle" : "Car"} plate, like ${PLATE_EXAMPLE[vehicleType.category]}` : undefined}
+        >
           <input
             id="plate"
             value={plate}
             onChange={(e) => {
               setPlate(cleanPlate(e.target.value));
               if (match) setMatch(null);
+              if (errors.plate) {
+                setErrors((prev) => {
+                  const next = { ...prev };
+                  delete next.plate;
+                  return next;
+                });
+              }
             }}
             onBlur={onPlateBlur}
             maxLength={10}
             autoComplete="off"
-            aria-invalid={Boolean(errors.plate)}
+            aria-invalid={Boolean(errors.plate || plateFormatIssue)}
             className={`${inputClass} h-13 border-2 border-gray-900 text-xl font-extrabold tracking-wider`}
             placeholder="ABC 1234"
           />
@@ -216,7 +263,7 @@ export function NewJobForm({ catalog, washers, busyIds }: { catalog: Catalog; wa
         {match && !match.openJob ? (
           <Notice tone="success">
             Returning customer: <b>{match.customerName}</b>. {match.visits} visit{match.visits === 1 ? "" : "s"}
-            {match.lastVisit ? `, last on ${dateLabel(match.lastVisit)}` : ""}.
+            {match.lastVisit ? `, last on ${dateLabel(match.lastVisit)}` : ""}. Their details are filled in below; check them before saving.
           </Notice>
         ) : null}
 
@@ -224,8 +271,18 @@ export function NewJobForm({ catalog, washers, busyIds }: { catalog: Catalog; wa
           <Field label="Customer name" htmlFor="customerName" error={errors.customerName}>
             <input id="customerName" value={customerName} onChange={(e) => setCustomerName(cleanName(e.target.value))} maxLength={80} autoComplete="off" aria-invalid={Boolean(errors.customerName)} className={inputClass} />
           </Field>
-          <Field label="Contact number" htmlFor="contactNumber" error={errors.contactNumber} hint="Optional, 09XXXXXXXXX">
-            <input id="contactNumber" value={contactNumber} onChange={(e) => setContactNumber(cleanPhone(e.target.value))} inputMode="tel" maxLength={13} placeholder="09XXXXXXXXX" aria-invalid={Boolean(errors.contactNumber)} className={inputClass} />
+          <Field label="Contact number" htmlFor="contactNumber" error={errors.contactNumber ?? phoneIssue ?? undefined} hint="Optional. 09XXXXXXXXX, +639XXXXXXXXX or 639XXXXXXXXX">
+            <input
+              id="contactNumber"
+              value={contactNumber}
+              onChange={(e) => setContactNumber(cleanPhone(e.target.value))}
+              onBlur={() => setPhoneTouched(true)}
+              inputMode="tel"
+              maxLength={13}
+              placeholder="09XXXXXXXXX"
+              aria-invalid={Boolean(errors.contactNumber || phoneIssue)}
+              className={inputClass}
+            />
           </Field>
           <Field label="Vehicle type" htmlFor="vehicleTypeId" error={errors.vehicleTypeId}>
             <select id="vehicleTypeId" value={vehicleTypeId} onChange={(e) => changeVehicle(Number(e.target.value))} className={inputClass}>

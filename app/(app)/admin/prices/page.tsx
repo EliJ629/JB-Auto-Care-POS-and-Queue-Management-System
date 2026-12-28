@@ -46,13 +46,13 @@ export default async function PricesPage({ searchParams }: PageProps<"/admin/pri
           {catalog.vehicleTypes
             .filter((t) => t.category === "car")
             .map((t) => (
-              <ConfirmForm key={t.id} action={updateVehicleTier} confirmTitle={`Change the size tier of ${t.name}?`} className="flex items-center gap-2 rounded-xl border border-gray-200 p-2.5">
+              <ConfirmForm key={t.id} action={updateVehicleTier} confirmTitle="Change this size tier?" subjectLabel="Vehicle type" subject={`${t.name} (${t.examples})`} className="flex items-center gap-2 rounded-xl border border-gray-200 p-2.5">
                 <input type="hidden" name="vehicleTypeId" value={t.id} />
                 <label htmlFor={`tier-${t.id}`} className="flex-1 text-sm font-semibold">
                   {t.name}
                   <span className="block text-xs font-normal text-gray-600">{t.examples}</span>
                 </label>
-                <select id={`tier-${t.id}`} name="tier" data-label={`${t.name} size tier`} defaultValue={t.size_tier ?? ""} className="h-9 rounded-lg border border-gray-300 px-2 text-sm">
+                <select id={`tier-${t.id}`} name="tier" data-label="Size tier" defaultValue={t.size_tier ?? ""} className="h-9 rounded-lg border border-gray-300 px-2 text-sm">
                   <option value="">None</option>
                   {Object.entries(TIER_LABELS).map(([v, l]) => (
                     <option key={v} value={v}>
@@ -74,7 +74,7 @@ export default async function PricesPage({ searchParams }: PageProps<"/admin/pri
           {service.includes ? <p className="text-sm text-gray-600">{service.includes}</p> : null}
           <div className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-2.5">
             {prices.map((p) => (
-              <ConfirmForm key={p.id} action={updatePrice} confirmTitle="Change this price?" className="flex items-center gap-2 rounded-xl border border-gray-200 p-2.5">
+              <ConfirmForm key={p.id} action={updatePrice} confirmTitle="Change this price?" subjectLabel="Price" subject={`${service.name}, ${p.appliesTo}`} className="flex items-center gap-2 rounded-xl border border-gray-200 p-2.5">
                 <input type="hidden" name="priceId" value={p.id} />
                 <label htmlFor={`price-${p.id}`} className="flex-1 text-sm font-semibold">
                   {p.appliesTo}
@@ -83,7 +83,7 @@ export default async function PricesPage({ searchParams }: PageProps<"/admin/pri
                 <MoneyInput
                   id={`price-${p.id}`}
                   name="price"
-                  data-label={`${service.name}, ${p.appliesTo} (PHP)`}
+                  data-label="Price (PHP)"
                   defaultValue={String(Number(p.price))}
                   required
                   className="h-9 w-24 rounded-lg border border-gray-300 px-2 text-right text-sm font-bold"

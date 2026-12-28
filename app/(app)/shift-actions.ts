@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { closeShiftSchema, fieldErrors, type ActionResult } from "@/lib/validation";
+import type { ActionResult } from "@/lib/validation";
 
 export interface ShiftSummary {
   hasShift: boolean;
@@ -42,17 +42,15 @@ export async function getShiftSummary(): Promise<ShiftSummary> {
   };
 }
 
-// Closes the shift with the counted drawer cash, then signs out.
-export async function closeShiftAndLogOut(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
+// Closes the shift, then signs out.
+export async function closeShiftAndLogOut(): Promise<ActionResult> {
   const user = await getCurrentUser();
   const supabase = await createClient();
 
   if (user.shiftId) {
-    const parsed = closeShiftSchema.safeParse({ cashCounted: formData.get("cashCounted") });
-    if (!parsed.success) return { ok: false, errors: fieldErrors(parsed.error) };
     const { error } = await supabase
       .from("shifts")
-      .update({ ended_at: new Date().toISOString(), cash_counted: parsed.data.cashCounted })
+      .update({ ended_at: new Date().toISOString() })
       .eq("id", user.shiftId)
       .is("ended_at", null);
     if (error) return { ok: false, message: "Couldn't close the shift. Try again." };

@@ -187,7 +187,7 @@ async function ShiftsTab({ from, to }: { from: string; to: string }) {
   const supabase = await createClient();
   const { data: shifts } = await supabase
     .from("shifts")
-    .select("id, started_at, ended_at, opening_float, cash_counted, manager:profiles(full_name)")
+    .select("id, started_at, ended_at, opening_float, manager:profiles(full_name)")
     .gte("started_at", from)
     .lt("started_at", to)
     .order("started_at", { ascending: false });
@@ -198,7 +198,7 @@ async function ShiftsTab({ from, to }: { from: string; to: string }) {
 
   return (
     <Card className="overflow-x-auto">
-      <table className="w-full min-w-[820px] text-sm">
+      <table className="w-full min-w-[640px] text-sm">
         <thead>
           <tr className="border-b border-gray-200 text-left text-xs text-gray-600">
             <th scope="col" className="px-5 py-3 font-semibold">Manager</th>
@@ -206,15 +206,13 @@ async function ShiftsTab({ from, to }: { from: string; to: string }) {
             <th scope="col" className="px-3 py-3 font-semibold">Ended</th>
             <th scope="col" className="px-3 py-3 text-right font-semibold">Cash sales</th>
             <th scope="col" className="px-3 py-3 text-right font-semibold">GCash sales</th>
-            <th scope="col" className="px-3 py-3 text-right font-semibold">Expected cash</th>
-            <th scope="col" className="px-3 py-3 text-right font-semibold">Counted</th>
-            <th scope="col" className="px-5 py-3 text-right font-semibold">Difference</th>
+            <th scope="col" className="px-5 py-3 text-right font-semibold">Expected cash in drawer</th>
           </tr>
         </thead>
         <tbody>
           {(shifts ?? []).length === 0 ? (
             <tr>
-              <td colSpan={8} className="px-5 py-10 text-center text-gray-600">No shifts in this period.</td>
+              <td colSpan={6} className="px-5 py-10 text-center text-gray-600">No shifts in this period.</td>
             </tr>
           ) : (
             (shifts ?? []).map((s) => {
@@ -222,8 +220,6 @@ async function ShiftsTab({ from, to }: { from: string; to: string }) {
               const cash = mine.filter((p) => p.method === "cash").reduce((sum, p) => sum + Number(p.amount), 0);
               const gcash = mine.filter((p) => p.method === "gcash").reduce((sum, p) => sum + Number(p.amount), 0);
               const expected = Number(s.opening_float) + cash;
-              const counted = s.cash_counted === null ? null : Number(s.cash_counted);
-              const diff = counted === null ? null : counted - expected;
               const manager = s.manager as unknown as { full_name: string } | null;
               return (
                 <tr key={s.id} className="border-b border-gray-100 last:border-0">
@@ -232,11 +228,7 @@ async function ShiftsTab({ from, to }: { from: string; to: string }) {
                   <td className="px-3 py-3">{s.ended_at ? timeLabel(s.ended_at) : <Badge tone="blue">Open</Badge>}</td>
                   <td className="px-3 py-3 text-right">{peso(cash)}</td>
                   <td className="px-3 py-3 text-right">{peso(gcash)}</td>
-                  <td className="px-3 py-3 text-right font-bold">{peso(expected)}</td>
-                  <td className="px-3 py-3 text-right">{counted === null ? "" : peso(counted)}</td>
-                  <td className={`px-5 py-3 text-right font-bold ${diff === null ? "" : diff < 0 ? "text-red-700" : diff > 0 ? "text-amber-700" : "text-green-700"}`}>
-                    {diff === null ? "" : diff === 0 ? "Exact" : `${diff > 0 ? "+" : "-"}${peso(Math.abs(diff))}`}
-                  </td>
+                  <td className="px-5 py-3 text-right font-bold">{peso(expected)}</td>
                 </tr>
               );
             })

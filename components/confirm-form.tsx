@@ -34,6 +34,9 @@ function display(el: Field): string {
 export function ConfirmForm({
   confirmTitle,
   confirmLabel = "Yes, save",
+  subject,
+  subjectFrom,
+  subjectLabel,
   mode = "edit",
   danger = false,
   children,
@@ -41,6 +44,12 @@ export function ConfirmForm({
 }: ComponentProps<"form"> & {
   confirmTitle: string;
   confirmLabel?: string;
+  // What is being changed, shown at the top of the pop-up, e.g. "Mark Cruz".
+  subject?: string;
+  // Or: the data-label of the field whose typed value names it (new entries).
+  subjectFrom?: string;
+  // What kind of thing it is, e.g. "Washer" or "Price".
+  subjectLabel: string;
   mode?: "edit" | "create";
   danger?: boolean;
 }) {
@@ -94,19 +103,28 @@ export function ConfirmForm({
           </>
         ) : (
           <>
-            <p className="text-sm text-gray-600">Are you sure? Please check {mode === "create" ? "the details" : "the changes"} below.</p>
+            <div className={`rounded-xl px-4 py-3 ${danger ? "bg-red-50 text-red-900" : "bg-gray-900 text-white"}`}>
+              <div className="text-xs font-semibold uppercase tracking-wide opacity-75">
+                {mode === "create" ? `New ${subjectLabel.toLowerCase()}` : `${subjectLabel} being changed`}
+              </div>
+              <div className="text-lg font-extrabold">{subject ?? changes?.find((c) => c.label === subjectFrom)?.after ?? subjectLabel}</div>
+            </div>
+            <p className="text-sm text-gray-600">
+              Are you sure? {mode === "create" ? "These details will be saved:" : `${changes?.length === 1 ? "This field changes" : `These ${changes?.length} fields change`}:`}
+            </p>
             <ul className="flex flex-col divide-y divide-gray-100 rounded-xl border border-gray-200">
               {changes?.map((c) => (
-                <li key={c.label} className="flex flex-col gap-0.5 px-3 py-2.5 text-sm">
-                  <span className="font-semibold text-gray-600">{c.label}</span>
+                <li key={c.label} className="flex flex-col gap-1 px-3 py-2.5 text-sm">
+                  <span className="font-bold text-gray-900">{c.label}</span>
                   {mode === "create" ? (
-                    <span className="font-bold">{c.after}</span>
+                    <span className="text-gray-800">{c.after}</span>
                   ) : (
-                    <span>
+                    <div className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
+                      <span className="text-xs font-semibold text-gray-500">Was</span>
                       <span className="text-gray-500 line-through">{c.before || "(empty)"}</span>
-                      <span className="px-1.5 text-gray-500">to</span>
-                      <span className="font-bold">{c.after || "(empty)"}</span>
-                    </span>
+                      <span className="text-xs font-semibold text-gray-500">Now</span>
+                      <span className="font-bold text-gray-900">{c.after || "(empty)"}</span>
+                    </div>
                   )}
                 </li>
               ))}

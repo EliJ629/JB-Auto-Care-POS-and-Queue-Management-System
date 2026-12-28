@@ -13,7 +13,7 @@ const initial: ActionResult = { ok: false };
 export function DutyForm({ staff, onDuty }: { staff: { id: string; full_name: string }[]; onDuty: string[] }) {
   const [state, action] = useActionState(saveDuty, initial);
   return (
-    <ConfirmForm action={action} confirmTitle="Save washers on duty?" className="flex flex-col">
+    <ConfirmForm action={action} confirmTitle="Save washers on duty?" subjectLabel="Washers on duty" subject={`Today, ${new Date().toLocaleDateString("en-PH", { timeZone: "Asia/Manila", weekday: "long", month: "long", day: "numeric" })}`} className="flex flex-col">
       {staff.length === 0 ? <p className="py-4 text-sm text-gray-600">No washers yet. The Admin adds them under Staff.</p> : null}
       {staff.map((s) => (
         <label key={s.id} className="flex h-12 items-center justify-between border-t border-gray-100 text-[15px] font-semibold">

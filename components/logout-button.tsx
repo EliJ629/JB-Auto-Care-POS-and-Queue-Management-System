@@ -4,9 +4,8 @@ import { useActionState, useState, useTransition } from "react";
 import { closeShiftAndLogOut, getShiftSummary, type ShiftSummary } from "@/app/(app)/shift-actions";
 import { Modal } from "@/components/modal";
 import { SubmitButton } from "@/components/submit-button";
-import { Field, Notice, buttonClass, inputClass } from "@/components/ui";
+import { Notice, buttonClass } from "@/components/ui";
 import { peso } from "@/lib/format";
-import { cleanMoney } from "@/lib/sanitize";
 import type { ActionResult } from "@/lib/validation";
 
 const initial: ActionResult = { ok: false };
@@ -24,7 +23,6 @@ function LogoutIcon() {
 export function LogoutButton({ variant }: { variant: "sidebar" | "tab" }) {
   const [open, setOpen] = useState(false);
   const [summary, setSummary] = useState<ShiftSummary | null>(null);
-  const [cash, setCash] = useState("");
   const [loading, startLoading] = useTransition();
   const [state, action] = useActionState(closeShiftAndLogOut, initial);
 
@@ -34,8 +32,6 @@ export function LogoutButton({ variant }: { variant: "sidebar" | "tab" }) {
     startLoading(async () => setSummary(await getShiftSummary()));
   }
 
-  const counted = cash === "" ? null : Number(cash);
-  const diff = counted === null || !summary ? null : Math.round((counted - summary.expectedCash) * 100) / 100;
 
   return (
     <>
@@ -68,7 +64,7 @@ export function LogoutButton({ variant }: { variant: "sidebar" | "tab" }) {
             </div>
           </form>
         ) : (
-          <form action={action} className="flex flex-col gap-3" noValidate>
+          <form action={action} className="flex flex-col gap-3">
             <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 rounded-xl bg-gray-50 px-4 py-3 text-sm">
               <dt className="text-gray-600">Opening cash</dt>
               <dd className="text-right">{peso(summary.openingFloat)}</dd>
@@ -83,24 +79,6 @@ export function LogoutButton({ variant }: { variant: "sidebar" | "tab" }) {
               <Notice tone="warning">
                 {summary.openJobs} car{summary.openJobs === 1 ? " is" : "s are"} still on the board. The next manager will see them.
               </Notice>
-            ) : null}
-            <Field label="Cash counted in drawer (PHP)" htmlFor="cashCounted" error={state.errors?.cashCounted}>
-              <input
-                id="cashCounted"
-                name="cashCounted"
-                type="text"
-                inputMode="decimal"
-                autoComplete="off"
-                required
-                value={cash}
-                onChange={(e) => setCash(cleanMoney(e.target.value))}
-                className={`${inputClass} text-right text-lg font-bold`}
-              />
-            </Field>
-            {diff !== null && Number.isFinite(diff) ? (
-              <p className={`text-sm font-bold ${diff === 0 ? "text-green-700" : diff < 0 ? "text-red-700" : "text-amber-700"}`}>
-                {diff === 0 ? "Exact match." : diff < 0 ? `Short by ${peso(Math.abs(diff))}.` : `Over by ${peso(diff)}.`}
-              </p>
             ) : null}
             {state.message ? <Notice tone="error">{state.message}</Notice> : null}
             <div className="flex gap-2">

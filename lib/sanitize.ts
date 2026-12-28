@@ -5,17 +5,19 @@ const collapse = (v: string) => v.replace(/\s{2,}/g, " ").replace(/^\s+/, "");
 
 // ABC 1234: capitals, digits, one space or dash between groups.
 export const cleanPlate = (v: string) =>
-  collapse(v.toUpperCase().replace(/[^A-Z0-9 -]/g, "")).replace(/[ -]{2,}/g, " ").slice(0, 10);
+  collapse(v.toUpperCase().replace(/[^A-Z0-9 -]/g, "").replace(/-/g, " ")).slice(0, 10);
 
 // Names: letters (including ñ and accents), spaces, . , ' -
 export const cleanName = (v: string) => collapse(v.replace(/[^\p{L} .,'-]/gu, "")).slice(0, 80);
 
-// Mobile: 09XXXXXXXXX (11 digits) or +639XXXXXXXXX. A leading + is kept so
-// +63 can be typed; the server turns +63 into 0.
+// Mobile: 09XXXXXXXXX (11), +639XXXXXXXXX (13) or 639XXXXXXXXX (12).
+// Typing stops at the right length for the way the number starts.
 export const cleanPhone = (v: string) => {
   const trimmed = v.trim();
   const digits = trimmed.replace(/\D/g, "");
-  return trimmed.startsWith("+") ? `+${digits.slice(0, 12)}` : digits.slice(0, 11);
+  if (trimmed.startsWith("+")) return `+${digits.slice(0, 12)}`;
+  if (digits.startsWith("63")) return digits.slice(0, 12);
+  return digits.slice(0, 11);
 };
 
 // Vehicle model: letters, digits, spaces and - . /

@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
-import { Badge, Card, PageHeader, inputClass } from "@/components/ui";
+import { Suspense } from "react";
+import { LiveSearch } from "@/components/live-search";
+import { Badge, Card, PageHeader } from "@/components/ui";
+import { canonicalPlate } from "@/lib/plates";
 import { getCurrentUser } from "@/lib/auth";
 import { dateLabel } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
@@ -18,6 +21,8 @@ export default async function CustomersPage({ searchParams }: PageProps<"/custom
   const { q } = await searchParams;
   // Keep only safe characters, so the search text can't change the query.
   const search = (typeof q === "string" ? q : "").replace(/[^\p{L}\d\s-]/gu, "").trim().slice(0, 40);
+  // Phone numbers are saved as 09XXXXXXXXX; "+63917..." or "63917..." finds them too.
+  const phoneSearch = search.replace(/^\+?63/, "0").replace(/\s/g, "");
 
   const supabase = await createClient();
   const select = "id, full_name, contact_number, vehicles(plate_number, model, vehicle_type:vehicle_types(name))";
@@ -26,8 +31,13 @@ export default async function CustomersPage({ searchParams }: PageProps<"/custom
   if (search) {
     const like = `%${search}%`;
     const [byCustomer, byPlate] = await Promise.all([
-      supabase.from("customers").select(select).or(`full_name.ilike.${like},contact_number.ilike.${like}`).limit(50),
-      supabase.from("vehicles").select("customer_id").ilike("plate_number", like).limit(50),
+      supabase.from("customers").select(select).or(`full_name.ilike.${like},contact_number.ilike.%${phoneSearch}%`).limit(50),
+      // "abc1234" also finds "ABC 1234", the way plates are saved.
+      supabase
+        .from("vehicles")
+        .select("customer_id")
+        .or(`plate_number.ilike.${like},plate_number.ilike.%${canonicalPlate(search) || search}%`)
+        .limit(50),
     ]);
     const ids = new Set((byPlate.data ?? []).map((v) => v.customer_id));
     const extra = ids.size
@@ -61,15 +71,9 @@ export default async function CustomersPage({ searchParams }: PageProps<"/custom
   return (
     <div className="flex flex-col gap-5">
       <PageHeader title="Customers" subtitle={`${total ?? 0} customers`} />
-      <form role="search" className="flex max-w-xl gap-2">
-        <label htmlFor="q" className="sr-only">
-          Search by plate, name or phone
-        </label>
-        <input id="q" name="q" type="search" defaultValue={search} placeholder="Search plate, name or phone" maxLength={40} autoComplete="off" className={inputClass} />
-        <button type="submit" className="h-11 rounded-xl bg-ink px-5 text-sm font-bold text-white">
-          Search
-        </button>
-      </form>
+      <Suspense>
+        <LiveSearch placeholder="Type a plate, name or phone" label="Search by plate, name or phone" />
+      </Suspense>
 
       <Card className="overflow-x-auto">
         <table className="w-full min-w-[720px] text-sm">

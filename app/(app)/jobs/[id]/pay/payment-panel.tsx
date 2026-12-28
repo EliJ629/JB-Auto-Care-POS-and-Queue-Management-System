@@ -40,14 +40,11 @@ export function PaymentPanel({ jobId, total, testMode }: { jobId: string; total:
     };
   }, [qr, paid, jobId]);
 
-  // Close the payment screen by itself once paid.
+  // GCash paid by the customer's phone: go back to the job board right away.
   useEffect(() => {
     if (!paid) return;
-    const t = setTimeout(() => {
-      router.push("/home");
-      router.refresh();
-    }, 1500);
-    return () => clearTimeout(t);
+    router.replace("/home?paid=gcash");
+    router.refresh();
   }, [paid, router]);
 
   function confirmCash() {
@@ -57,9 +54,9 @@ export function PaymentPanel({ jobId, total, testMode }: { jobId: string; total:
       return;
     }
     startTransition(async () => {
+      // On success the server sends the browser to the job board.
       const res = await payCash({ jobId, cashReceived: cash });
-      if (res.ok) setPaid(true);
-      else setError(res.message ?? res.errors?.cashReceived ?? "Payment failed.");
+      if (res && !res.ok) setError(res.message ?? res.errors?.cashReceived ?? "Payment failed.");
     });
   }
 
@@ -76,8 +73,7 @@ export function PaymentPanel({ jobId, total, testMode }: { jobId: string; total:
     setError(null);
     startTransition(async () => {
       const res = await simulateGcashPayment(jobId);
-      if (res.ok) setPaid(true);
-      else setError(res.message ?? "Simulation failed.");
+      if (res && !res.ok) setError(res.message ?? "Simulation failed.");
     });
   }
 

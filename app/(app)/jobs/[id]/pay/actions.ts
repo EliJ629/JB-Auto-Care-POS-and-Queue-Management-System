@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { createQrPayment, isPaymongoConfigured, isSimulationAllowed } from "@/lib/paymongo";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -22,8 +23,9 @@ export async function payCash(input: { jobId: string; cashReceived: string }): P
   });
   if (error) return { ok: false, message: error.message };
 
+  // Straight back to the job board, which shows "Payment saved".
   revalidatePath("/home");
-  return { ok: true };
+  redirect("/home?paid=cash");
 }
 
 export async function createGcashQr(jobId: string): Promise<ActionResult & { imageUrl?: string }> {
@@ -93,5 +95,5 @@ export async function simulateGcashPayment(jobId: string): Promise<ActionResult>
   });
   if (error) return { ok: false, message: error.message };
   revalidatePath("/home");
-  return { ok: true };
+  redirect("/home?paid=gcash");
 }

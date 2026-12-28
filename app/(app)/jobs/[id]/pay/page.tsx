@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { PaymentPanel } from "./payment-panel";
 import { Card, Notice, PageHeader } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
@@ -22,6 +22,8 @@ export default async function PayPage({ params }: PageProps<"/jobs/[id]/pay">) {
   if (error) throw new Error(`Couldn't load the job: ${error.message}`);
   const job = data ? asJobs([data])[0] : null;
   if (!job) notFound();
+  // Paid already (for example by GCash on another tablet): back to the board.
+  if (job.status === "done") redirect(`/home?paid=${job.payment_method ?? "cash"}`);
 
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-5">
@@ -35,9 +37,7 @@ export default async function PayPage({ params }: PageProps<"/jobs/[id]/pay">) {
         }
       />
       {job.status !== "ongoing" ? (
-        <Notice tone={job.status === "done" ? "success" : "warning"}>
-          {job.status === "done" ? "This job is already paid." : "This job is not on-going, so it can't be paid."}
-        </Notice>
+        <Notice tone="warning">This job is not on-going, so it can&apos;t be paid.</Notice>
       ) : (
         <div className="flex flex-wrap items-start gap-5">
           <Card className="flex min-w-0 flex-[1_1_300px] flex-col gap-2 p-5">

@@ -16,7 +16,7 @@ export function AddStaffForm() {
   const [state, action] = useActionState(addStaff, initial);
   const errors = state.errors ?? {};
   return (
-    <ConfirmForm action={action} mode="create" confirmTitle="Add this washer?" confirmLabel="Yes, add" className="grid grid-cols-1 gap-3 sm:grid-cols-[2fr_1.4fr_1fr_auto] sm:items-end">
+    <ConfirmForm action={action} mode="create" confirmTitle="Add this washer?" confirmLabel="Yes, add" subjectLabel="Washer" subjectFrom="Full name" className="grid grid-cols-1 gap-3 sm:grid-cols-[2fr_1.4fr_1fr_auto] sm:items-end">
       <Field label="Full name" htmlFor="fullName" error={errors.fullName}>
         <NameInput id="fullName" name="fullName" data-label="Full name" required className={inputClass} />
       </Field>
@@ -40,7 +40,7 @@ export function CreateAccountForm() {
   const [state, action] = useActionState(createAccount, initial);
   const errors = state.errors ?? {};
   return (
-    <ConfirmForm action={action} mode="create" confirmTitle="Create this account?" confirmLabel="Yes, create" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+    <ConfirmForm action={action} mode="create" confirmTitle="Create this account?" confirmLabel="Yes, create" subjectLabel="Account" subjectFrom="Email" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       <Field label="Full name" htmlFor="acc-name" error={errors.fullName}>
         <NameInput id="acc-name" name="fullName" data-label="Full name" required className={inputClass} />
       </Field>
@@ -71,7 +71,7 @@ export function CreateAccountForm() {
 export function ResetPasswordForm({ userId, name }: { userId: string; name: string }) {
   const [state, action] = useActionState(resetPassword, initial);
   return (
-    <ConfirmForm action={action} mode="create" confirmTitle={`Reset ${name}'s password?`} confirmLabel="Yes, reset" danger className="flex flex-col gap-1.5">
+    <ConfirmForm action={action} mode="create" confirmTitle={`Reset ${name}'s password?`} confirmLabel="Yes, reset" danger subjectLabel="Password for" subject={name} className="flex flex-col gap-1.5">
       <input type="hidden" name="id" value={userId} />
       <div className="flex gap-2">
         <label htmlFor={`pw-${userId}`} className="sr-only">

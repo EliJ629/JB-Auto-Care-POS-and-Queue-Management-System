@@ -12,8 +12,9 @@ export const metadata: Metadata = { title: "Job board" };
 
 const AVERAGE_JOB_MINUTES = 35;
 
-export default async function HomePage() {
+export default async function HomePage({ searchParams }: PageProps<"/home">) {
   const user = await getCurrentUser();
+  const { paid } = await searchParams;
   const supabase = await createClient();
   const today = manilaToday();
   const { from, to } = periodRange("today");
@@ -56,6 +57,7 @@ export default async function HomePage() {
         }
       />
 
+      {paid === "cash" || paid === "gcash" ? <Notice tone="success">Payment saved ({paid === "gcash" ? "GCash" : "Cash"}). The car moved to Done today.</Notice> : null}
       {!user.shiftId ? (
         <Notice tone="warning">You have no open shift. Sign out and sign in again to start one before adding jobs.</Notice>
       ) : null}
@@ -76,22 +78,7 @@ export default async function HomePage() {
           {doneToday.length === 0 ? (
             <Empty>Nothing finished yet today.</Empty>
           ) : (
-            doneToday.slice(0, 8).map((job) => (
-              <article key={job.id} className="flex items-center justify-between rounded-xl bg-white px-4 py-3 shadow-sm">
-                <div>
-                  <div className="font-extrabold tracking-wide">{job.vehicle?.plate_number}</div>
-                  <div className="text-sm text-gray-600">
-                    {job.vehicle?.model ?? job.vehicle_type?.name} · {washerNames(job)} · {timeLabel(job.done_at)}
-                  </div>
-                </div>
-                <div className="text-right">
-                  <div className="font-bold">{peso(job.total)}</div>
-                  <div className={`text-xs font-bold ${job.payment_method === "gcash" ? "text-blue-700" : "text-green-700"}`}>
-                    {job.payment_method === "gcash" ? "GCash" : "Cash"}
-                  </div>
-                </div>
-              </article>
-            ))
+            doneToday.slice(0, 8).map((job) => <DoneCard key={job.id} job={job} />)
           )}
           {doneToday.length > 8 ? (
             <Link href="/sales" className="py-2 text-center text-sm font-bold text-gray-800 hover:underline">
@@ -139,32 +126,76 @@ function busyFrom(jobs: JobRow[]): Map<string, string> {
   return busy;
 }
 
+// Plate, vehicle type and model, shown the same way in every column.
+function VehicleInfo({ job }: { job: JobRow }) {
+  return (
+    <div className="flex items-center gap-3">
+      <span className="shrink-0 rounded-md border-2 border-gray-900 bg-white px-2 py-0.5 font-mono text-base font-extrabold tracking-widest text-gray-900">
+        {job.vehicle?.plate_number ?? "NO PLATE"}
+      </span>
+      <dl className="grid min-w-0 grid-cols-[auto_1fr] gap-x-2 text-xs leading-5">
+        <dt className="text-gray-500">Type</dt>
+        <dd className="truncate font-semibold text-gray-900">{job.vehicle_type?.name ?? "-"}</dd>
+        <dt className="text-gray-500">Model</dt>
+        <dd className="truncate font-semibold text-gray-900">{job.vehicle?.model || "Not given"}</dd>
+      </dl>
+    </div>
+  );
+}
+
+function CardShell({ tone, children }: { tone: "amber" | "blue" | "green"; children: React.ReactNode }) {
+  const edge = { amber: "border-l-amber-500", blue: "border-l-blue-600", green: "border-l-green-600" }[tone];
+  return <article className={`flex flex-col gap-2.5 rounded-xl border-l-4 bg-white p-3.5 shadow-sm ${edge}`}>{children}</article>;
+}
+
 function ActiveCard({ job, busy }: { job: JobRow; busy: Map<string, string> }) {
   const queued = job.status === "queued";
   // A queued car can't start while one of its washers is busy on another car.
   const busyNames = queued ? job.washers.map((w) => w.staff).filter((w) => w && busy.has(w.id)).map((w) => w!.full_name.split(" ")[0]) : [];
   const minutes = minutesSince(queued ? job.queued_at ?? job.created_at : job.started_at);
   return (
-    <article className="flex flex-col gap-2 rounded-xl bg-white p-3.5 shadow-sm">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-lg font-extrabold tracking-wider">{job.vehicle?.plate_number}</span>
-        <Badge tone={queued ? "amber" : "blue"}>
-          {queued ? `waiting ${minutes} min` : `${washerNames(job, true)} · ${minutes} min`}
-        </Badge>
+    <CardShell tone={queued ? "amber" : "blue"}>
+      <div className="flex items-start justify-between gap-2">
+        <VehicleInfo job={job} />
+        <Badge tone={queued ? "amber" : "blue"}>{queued ? `waiting ${minutes} min` : `${minutes} min`}</Badge>
       </div>
-      <div className="text-sm text-gray-600">
-        {[job.vehicle?.model, job.vehicle_type?.name, job.customer?.full_name].filter(Boolean).join(" · ")}
+      <div className="flex flex-col gap-0.5 border-t border-gray-100 pt-2 text-sm">
+        <div className="text-gray-700">
+          {job.customer?.full_name} · <span className="text-gray-500">Job #{job.job_no}</span>
+        </div>
+        <div>
+          {job.items.map((i) => i.description).join(" + ")} · <b>{peso(job.total)}</b>
+        </div>
+        <div className="text-xs text-gray-600">
+          Washer{job.washers.length > 1 ? "s" : ""}: <span className="font-semibold text-gray-800">{washerNames(job)}</span>
+        </div>
       </div>
-      <div className="text-sm">
-        {job.items.map((i) => i.description).join(" + ")} · <b>{peso(job.total)}</b>
-      </div>
-      {queued ? <div className="text-xs text-gray-600">Washer{job.washers.length > 1 ? "s" : ""}: {washerNames(job)}</div> : null}
       <JobActions
         jobId={job.id}
         plate={job.vehicle?.plate_number ?? "this car"}
         status={queued ? "queued" : "ongoing"}
+        startedAt={job.started_at}
         startBlockedBy={busyNames.length ? `${busyNames.join(", ")} ${busyNames.length > 1 ? "are" : "is"} still busy on another car` : null}
       />
-    </article>
+    </CardShell>
+  );
+}
+
+function DoneCard({ job }: { job: JobRow }) {
+  return (
+    <CardShell tone="green">
+      <div className="flex items-start justify-between gap-2">
+        <VehicleInfo job={job} />
+        <div className="text-right">
+          <div className="font-extrabold">{peso(job.total)}</div>
+          <div className={`text-xs font-bold ${job.payment_method === "gcash" ? "text-blue-700" : "text-green-700"}`}>
+            {job.payment_method === "gcash" ? "GCash" : "Cash"}
+          </div>
+        </div>
+      </div>
+      <div className="border-t border-gray-100 pt-2 text-xs text-gray-600">
+        {job.customer?.full_name} · {washerNames(job)} · paid {timeLabel(job.done_at)}
+      </div>
+    </CardShell>
   );
 }

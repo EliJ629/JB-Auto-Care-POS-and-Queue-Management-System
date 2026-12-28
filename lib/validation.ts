@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { normalizePhone, phoneProblem } from "@/lib/phone";
+import { canonicalPlate } from "@/lib/plates";
 
 // Every form is checked again on the server with these rules, whatever the
 // browser sends. The browser checks are only for convenience.
@@ -16,32 +18,33 @@ export const personName = z
 
 // Philippine mobile number, written as 09XXXXXXXXX. Spaces and dashes are
 // removed, and +63 is turned into 0.
-const normalizePhone = (v: string) => {
-  const d = v.replace(/[\s-]/g, "");
-  return d.startsWith("+63") ? `0${d.slice(3)}` : d;
-};
-
+// Mobile numbers: 09XXXXXXXXX (11 digits), +639XXXXXXXXX (13 characters) or
+// 639XXXXXXXXX (12 digits). Saved as 09XXXXXXXXX. Rules in lib/phone.ts.
 export const phMobile = z
   .string()
-  .transform(normalizePhone)
-  .pipe(z.string().regex(/^09\d{9}$/, "Use an 11-digit mobile number starting with 09"));
+  .superRefine((v, ctx) => {
+    const problem = v.trim() === "" ? "Enter a mobile number" : phoneProblem(v);
+    if (problem) ctx.addIssue({ code: "custom", message: problem });
+  })
+  .transform(normalizePhone);
 
 export const optionalPhMobile = z
   .string()
-  .transform(normalizePhone)
-  .pipe(z.union([z.literal(""), z.string().regex(/^09\d{9}$/, "Use an 11-digit mobile number starting with 09")]))
-  .transform((v) => (v === "" ? null : v));
+  .superRefine((v, ctx) => {
+    const problem = phoneProblem(v);
+    if (problem) ctx.addIssue({ code: "custom", message: problem });
+  })
+  .transform((v) => (v.trim() === "" ? null : normalizePhone(v)));
 
-// Plate numbers: letters, digits, one space or dash. Stored in capitals.
+// Plate numbers, saved as "ABC 1234". Whether the format fits the vehicle type
+// is checked with plateProblem (lib/plates.ts), which needs the type's category.
 export const plateNumber = z
   .string()
-  .trim()
-  .transform((v) => v.toUpperCase().replace(/\s+/g, " "))
+  .transform(canonicalPlate)
   .pipe(
     z
       .string()
-      .regex(/^[A-Z0-9]+([ -][A-Z0-9]+)?$/, "Use letters and numbers, like ABC 1234")
-      .min(3, "A plate has at least 3 characters")
+      .min(3, "Enter the full plate number")
       .max(10, "A plate has at most 10 characters")
       .refine((v) => /\d/.test(v), "A plate number includes at least one digit"),
   );
@@ -117,10 +120,6 @@ export const reasonSchema = trimmed(200)
 export const cashPaymentSchema = z.object({
   jobId: uuidSchema,
   cashReceived: money,
-});
-
-export const closeShiftSchema = z.object({
-  cashCounted: money,
 });
 
 export const strongPassword = z

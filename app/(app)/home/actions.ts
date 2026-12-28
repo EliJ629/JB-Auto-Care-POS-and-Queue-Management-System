@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/auth";
+import { CANCEL_REASONS } from "@/lib/cancel";
 import { busyWasherIds } from "@/lib/jobs";
 import { createClient } from "@/lib/supabase/server";
 import { reasonSchema, uuidSchema, type ActionResult } from "@/lib/validation";
@@ -38,15 +39,22 @@ export async function startJob(jobId: string): Promise<ActionResult> {
 }
 
 // Cancel a job that hasn't been paid (customer left). A reason is required.
-export async function cancelJob(jobId: string, reason: string): Promise<ActionResult> {
+export async function cancelJob(jobId: string, choice: string, otherText: string): Promise<ActionResult> {
   await getCurrentUser();
   const id = uuidSchema.safeParse(jobId);
-  const why = reasonSchema.safeParse(reason);
   if (!id.success) return { ok: false, message: "Unknown job." };
-  if (!why.success) return { ok: false, message: why.error.issues[0].message };
+  // The reason comes from the list; "Other" needs a typed reason.
+  if (!(CANCEL_REASONS as readonly string[]).includes(choice)) return { ok: false, message: "Choose a reason from the list." };
+  let reason: string = choice;
+  if (choice === "Other") {
+    const why = reasonSchema.safeParse(otherText);
+    if (!why.success) return { ok: false, message: why.error.issues[0].message };
+    reason = `Other: ${why.data}`;
+  }
 
+  // The database also refuses a car washed for 10 minutes or more.
   const supabase = await createClient();
-  const { error } = await supabase.rpc("cancel_job", { p_job_id: id.data, p_reason: why.data });
+  const { error } = await supabase.rpc("cancel_job", { p_job_id: id.data, p_reason: reason });
   if (error) return { ok: false, message: error.message };
   revalidatePath("/home");
   return { ok: true };
